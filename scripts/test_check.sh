@@ -102,7 +102,7 @@ test_full_pass_with_stubs() {
   dir=$(new_repo with-secrets)
   run_check "$dir" esphome yamllint g++
   expected=""
-  for test in mill_disco_test mill_ramp_test mill_wled_test; do
+  for test in mill_disco_test mill_ramp_test mill_wled_test mill_link_test; do
     expected+="g++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/$test.cpp -o .esphome/host-tests/$test"
     expected+=$'\n'".esphome/host-tests/$test"$'\n'
   done
