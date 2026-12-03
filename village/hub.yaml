@@ -16,6 +16,7 @@
 # and keeps the windmill in step over the wired link (mill_link_hub.yaml in
 # this folder; the mill's end is packages/mill_link.yaml).
 #
+# "Village Brightness" scales every place in every mode (40% to start).
 # "Village Mode" (Off / On / Disco) runs both: the village here, and the
 # mill, which follows it over the link. Everything starts Off after a power cut.
 # On: the four buildings glow with warm lamplight, the tree twinkles green
@@ -102,6 +103,24 @@ number:
     optimistic: true
     restore_value: true
 
+  # Scales every place in every mode. Changing it restyles the current mode
+  # at once. Sets up after the lights, like Village Mode.
+  - platform: template
+    id: village_brightness_number
+    name: Village Brightness
+    unit_of_measurement: "%"
+    min_value: 5
+    max_value: 100
+    step: 5
+    initial_value: 40
+    optimistic: true
+    restore_value: true
+    setup_priority: 700
+    on_value:
+      - script.execute:
+          id: apply_mode
+          level: !lambda "return (int) id(village_mode_select).active_index().value_or(0);"
+
 script:
   # level is the Village Mode position: 0 Off, 1 On, 2 Disco.
   - id: apply_mode
@@ -125,7 +144,7 @@ script:
           then:
             - light.turn_on: &lamplight_on
                 id: cottage
-                brightness: 70%
+                brightness: !lambda "return id(village_brightness_number).state / 100.0f * 0.7f;"
                 color_brightness: 35%
                 red: 100%
                 green: 45%
@@ -143,7 +162,7 @@ script:
                 id: post_office
             - light.turn_on:
                 id: tree
-                brightness: 60%
+                brightness: !lambda "return id(village_brightness_number).state / 100.0f * 0.6f;"
                 color_brightness: 100%
                 red: 10%
                 green: 100%
@@ -152,7 +171,7 @@ script:
                 effect: Candlelight
             - light.turn_on:
                 id: pond
-                brightness: 45%
+                brightness: !lambda "return id(village_brightness_number).state / 100.0f * 0.45f;"
                 color_brightness: 60%
                 red: 40%
                 green: 75%
@@ -165,7 +184,7 @@ script:
           then:
             - light.turn_on: &disco_on
                 id: cottage
-                brightness: 100%
+                brightness: !lambda "return id(village_brightness_number).state / 100.0f;"
                 color_brightness: 100%
                 white: 0%
                 effect: Disco
