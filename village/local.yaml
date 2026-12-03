@@ -1,0 +1,15 @@
+# A build from this repo: the hub's node config in hub.yaml plus the secrets in
+# village/secrets.yaml (copy secrets.example.yaml). HA builds its own
+# village-hub.yaml instead, which adds its own secrets.
+packages:
+  hub: !include hub.yaml
+
+api:
+  encryption:
+    key: !secret api_encryption_key
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  ap:
+    password: !secret backup_wifi
