@@ -212,7 +212,8 @@ lights take the lamplight look. The Mill Button turns the mill off as usual.
 ## Christmas village
 
 The mill sits in a Christmas village whose hub, an ESP32 devkit under the board (`village-hub`,
-"Christmas Village" in HA), lights the cottage and the pub. The hub's config lives in `village/`:
+"Christmas Village" in HA), lights six places from a chain of pixels: the cottage, pub, bakery,
+post office, tree and pond. The hub's config lives in `village/`:
 `village/hub.yaml` holds the node config with no secrets, `village/mill_link_hub.yaml` the hub's end
 of the link, and `village/local.yaml` adds `village/secrets.yaml` (copy
 `village/secrets.example.yaml`) for a build from this repo. `village/village_sign.yaml` is the
