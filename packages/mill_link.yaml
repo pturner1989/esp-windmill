@@ -3,7 +3,8 @@
 # Needs substitutions: link_hub_name (the hub's esphome name, village-hub),
 #   link_tx_pin and link_rx_pin (the C3's USB D+ and D- pins, GPIO19 and
 #   GPIO18, which reach the hub through the breakout on the mill's USB cable).
-# Exposes ids: mill_link_uart, mill_link (packet transport),
+# Exposes ids: mill_link_uart, mill_link_transport (packet transport;
+#   not mill_link, which would clash with the mill_link:: namespace),
 #   mill_link_heartbeat (sensor sent to the hub), village_mode and village_bpm
 #   (sensors from the hub), mill_link_follow (script, takes the mode).
 # Uses ids: mill_on and mill_off (scripts) from the controls package;
@@ -31,7 +32,7 @@ uart:
 
 packet_transport:
   - platform: uart
-    id: mill_link
+    id: mill_link_transport
     uart_id: mill_link_uart
     update_interval: 3s
     sensors:
@@ -62,7 +63,7 @@ sensor:
   - platform: packet_transport
     id: village_mode
     provider: ${link_hub_name}
-    transport_id: mill_link
+    transport_id: mill_link_transport
     remote_id: village_mode
     internal: true
     on_value:
@@ -76,7 +77,7 @@ sensor:
   - platform: packet_transport
     id: village_bpm
     provider: ${link_hub_name}
-    transport_id: mill_link
+    transport_id: mill_link_transport
     remote_id: village_bpm
     internal: true
     on_value:
