@@ -11,6 +11,8 @@
 #   D+ (mill TX) -> 1 kohm -> GPIO33, hub RX
 #   D- (mill RX) <- 1 kohm <- GPIO32, hub TX
 #   GND          -> hub GND
+# On this village's USB-C breakout D+ is the blue wire and D- the white
+# (blue -> GPIO33, white -> GPIO32). Colours differ between breakouts.
 #   VBUS and GND -> the mill's own 5 V supply
 # The two supplies share only GND. Never join their 5 V.
 #
