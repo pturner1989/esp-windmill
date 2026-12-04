@@ -24,6 +24,9 @@
 #
 # Gives HA on the hub:
 #   "Mill Linked": on while the mill's heartbeat arrives.
+# A short press of the Mill Button while linked arrives as a counted request
+# (mill_link_press, mill_link::new_command) and moves "Village Mode" on to
+# the next mode, after Snowy Night back to Off.
 #   "Mill Sails", "Mill Sail Speed" and "Mill Lights": the mill's sails, sail
 #   speed and lights (the lamplight look, or off). Each change here is sent
 #   to the mill as a command (mill_link::encode), which the mill acts on once.
@@ -81,6 +84,11 @@ globals:
     type: float
     initial_value: "0"
     restore_value: false
+  # The last Mill Button request count seen, -1 until the first arrives.
+  - id: village_press_seq
+    type: int
+    initial_value: "-1"
+    restore_value: false
 
 sensor:
   # What the mill takes: the Village Mode position (0 Off, 1 Evening, 2 Disco,
@@ -130,6 +138,18 @@ sensor:
       - globals.set:
           id: village_mill_seen
           value: !lambda "return millis();"
+
+  # The Mill Button: the village's next mode, round to Off after the last.
+  - platform: packet_transport
+    id: village_mill_press
+    provider: village-windmill
+    transport_id: village_mill_link
+    remote_id: mill_link_press
+    internal: true
+    on_value:
+      - lambda: |-
+          if (mill_link::new_command(x, id(village_press_seq)) >= 0)
+            id(village_mode_select).make_call().select_next(true).perform();
 
   # The mill as it reports itself.
   - platform: packet_transport

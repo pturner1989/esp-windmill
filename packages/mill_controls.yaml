@@ -1,5 +1,8 @@
 # Controls: the Mill Button turns the whole mill on and off, reverses the
-# turning sails and leaves disco, with no network.
+# turning sails and leaves disco, with no network. While the mill is linked
+# to the village hub, a short press moves the whole village on to its next
+# mode instead (Off, Evening, Disco, Wave, Snowy Night, then Off again), and
+# the mill follows the village.
 # Needs substitution: button_pin (button to ground, no external pull-up).
 # Exposes ids: mill_button (binary sensor "Mill Button"),
 #   mill_toggle (script), mill_on (script), mill_off (script),
@@ -7,7 +10,9 @@
 # Uses ids: mill_sails_turn and mill_sails_reverse_switch (switch "Reverse
 #   Rotation") from the sails package; mill_door_glow, mill_stone_window,
 #   mill_bin_window, mill_door_lamp and mill_lamplight (script) from the lights
-#   package; mill_disco_mode (switch "Disco Mode") from the disco package.
+#   package; mill_disco_mode (switch "Disco Mode") from the disco package;
+#   mill_village_linked (binary sensor "Village Linked") and
+#   mill_link_next_mode (script) from the link package.
 #   The scripts use only these firmware entities, turn on no light
 #   themselves and never touch the strip. Only the long
 #   press changes the sail direction, and only through the Reverse Rotation
@@ -53,29 +58,40 @@ binary_sensor:
                 - script.execute: mill_reverse_from_button
 
 script:
-  # Off if the sails turn or any light is on, else on.
+  # While linked to the village, the village's next mode. Otherwise off if
+  # the sails turn or any light is on, else on.
   - id: mill_toggle
     then:
       - if:
           condition:
-            or:
-              - switch.is_on: mill_sails_turn
-              - light.is_on: mill_door_glow
-              - light.is_on: mill_stone_window
-              - light.is_on: mill_bin_window
-              - light.is_on: mill_door_lamp
+            binary_sensor.is_on: mill_village_linked
           then:
-            - script.execute: mill_off
+            - script.execute: mill_link_next_mode
             - logger.log:
-                format: "Button: mill off"
+                format: "Button: next village mode"
                 level: INFO
                 tag: mill.controls
           else:
-            - script.execute: mill_on
-            - logger.log:
-                format: "Button: mill on"
-                level: INFO
-                tag: mill.controls
+            - if:
+                condition:
+                  or:
+                    - switch.is_on: mill_sails_turn
+                    - light.is_on: mill_door_glow
+                    - light.is_on: mill_stone_window
+                    - light.is_on: mill_bin_window
+                    - light.is_on: mill_door_lamp
+                then:
+                  - script.execute: mill_off
+                  - logger.log:
+                      format: "Button: mill off"
+                      level: INFO
+                      tag: mill.controls
+                else:
+                  - script.execute: mill_on
+                  - logger.log:
+                      format: "Button: mill on"
+                      level: INFO
+                      tag: mill.controls
 
   # Reverse the sails while they turn. The Reverse Rotation switch does the
   # reversal, so HA shows the change, and the sails tick slows the sails to a

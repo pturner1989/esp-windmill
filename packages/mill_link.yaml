@@ -5,11 +5,13 @@
 #   GPIO18, which reach the hub through the breakout on the mill's USB cable).
 # Exposes ids: mill_link_uart, mill_link_transport (packet transport;
 #   not mill_link, which would clash with the mill_link:: namespace),
-#   mill_link_heartbeat, mill_link_sails_now, mill_link_speed_now and
-#   mill_link_lights_now (sensors sent to the hub), village_mode, village_bpm,
+#   mill_link_heartbeat, mill_link_sails_now, mill_link_speed_now,
+#   mill_link_lights_now and mill_link_press (sensors sent to the hub), village_mode, village_bpm,
 #   village_sails_cmd, village_speed_cmd and village_lights_cmd (sensors from
 #   the hub), mill_link_follow (script, takes the mode), mill_link_lights
-#   (script, takes lit: 1 or 0), village_clock (SNTP time).
+#   (script, takes lit: 1 or 0), mill_link_next_mode (script: ask the hub for
+#   the village's next mode), mill_village_linked (binary sensor "Village
+#   Linked"), village_clock (SNTP time).
 # Uses ids: mill_on and mill_off (scripts) from the controls package;
 #   mill_sails_turn (switch "Sails Turning") and mill_sail_speed (number "Sail
 #   Speed") from the sails package; mill_disco_mode (switch "Disco Mode") and
@@ -33,6 +35,11 @@
 # press on the hub, and never on a press from before a restart of either
 # device. The mill sends back whether its sails turn, its sail speed and
 # whether any light is on, so the hub's controls show the mill as it is.
+#
+# While linked, a short press of the Mill Button (the controls package) runs
+# mill_link_next_mode, which sends the hub a counted request (mill_link_press,
+# mill_link::encode). The hub moves "Village Mode" on to the next mode, after
+# Snowy Night back to Off, and the mill follows that change like any other.
 #
 # The mill sends a heartbeat every 3 s; the hub shows "Mill Linked" while it
 # arrives, and the mill shows "Village Linked" while the hub's packets arrive.
@@ -60,6 +67,7 @@ packet_transport:
       - mill_link_sails_now
       - mill_link_speed_now
       - mill_link_lights_now
+      - mill_link_press
     providers:
       - name: ${link_hub_name}
 
@@ -87,6 +95,15 @@ globals:
   - id: mill_link_lights_seq
     type: int
     initial_value: "-1"
+    restore_value: false
+  # Presses sent to the hub, and the last request: 0 is no press yet.
+  - id: mill_link_press_seq
+    type: int
+    initial_value: "0"
+    restore_value: false
+  - id: mill_link_press_sent
+    type: float
+    initial_value: "0"
     restore_value: false
 
 sensor:
@@ -117,6 +134,13 @@ sensor:
     lambda: >-
       return mill_link::lights_on({id(mill_door_lamp), id(mill_door_glow),
       id(mill_stone_window), id(mill_bin_window)});
+
+  # The Mill Button's requests for the next village mode.
+  - platform: template
+    id: mill_link_press
+    internal: true
+    update_interval: 1s
+    lambda: "return id(mill_link_press_sent);"
 
   - platform: packet_transport
     id: village_mode
@@ -185,6 +209,7 @@ sensor:
 
 binary_sensor:
   - platform: template
+    id: mill_village_linked
     name: Village Linked
     device_class: connectivity
     lambda: "return id(mill_link_seen) != 0 && millis() - id(mill_link_seen) < 12000;"
@@ -271,3 +296,9 @@ script:
             - light.turn_off: mill_stone_window
             - light.turn_off: mill_bin_window
             - light.turn_off: mill_door_lamp
+
+  # Ask the hub for the village's next mode. The request goes out at once.
+  - id: mill_link_next_mode
+    then:
+      - lambda: "id(mill_link_press_sent) = mill_link::encode(id(mill_link_press_seq), 1);"
+      - component.update: mill_link_press
