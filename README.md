@@ -222,10 +222,24 @@ of the link, and `village/local.yaml` adds `village/secrets.yaml` (copy
 The hub and the mill talk over a wire: the mill's USB D+ and D- pins (GPIO19 and GPIO18) carry a
 38400 baud UART to the hub's GPIO33 and GPIO32, through the breakout on the mill's USB cable
 (`packages/mill_link.yaml`, wiring in `village/mill_link_hub.yaml`). "Village Mode" on the hub
-(Off, On, Disco) and "Village Disco BPM" go to the mill every 3 s. The mill follows each change of
-mode: Off turns the mill off, On starts the sails with the lamplight look, Disco starts the sails
-with the disco chase. Between changes the Mill Button and HA work as usual. The hub shows
-"Mill Linked" and the mill shows "Village Linked" while the other end's packets arrive.
+and "Village Disco BPM" go to the mill every 3 s and on each change, and "Village Brightness"
+scales every place on the hub. The mill follows each change of mode:
+
+| Village Mode | The village | The mill |
+| --- | --- | --- |
+| Off | Dark | Off |
+| Evening | Warm lamplight in the buildings, a green twinkling tree, a pale blue pond | Sails turn, lamplight |
+| Disco | Each place pulses on the beat (alternate places on the off-beat), a new colour each beat | Sails turn, the disco chase |
+| Wave | A slow wave of colour flows from the cottage to the pond | Sails turn, the wave runs on up its four lights |
+| Snowy Night | Icy blue-white twinkle, a sparkling white tree, a pale blue pond | Sails stop, the same icy look |
+
+Between changes the Mill Button and HA work as usual. The hub also has "Mill Sails", "Mill Sail
+Speed" and "Mill Lights", which control the mill over the link and show what the mill reports
+back, so one device runs the whole village. The hub shows "Mill Linked" and the mill shows
+"Village Linked" while the other end's packets arrive.
+
+Wave runs on the wall clock: both devices set it by SNTP, so the wave flows from the hub into the
+mill. Its maths is in `include/village_wave.h`, shared by both.
 
 The link takes the C3's USB pins, so the mill no longer talks USB once it boots: update it over
 the air. To flash it over USB, hold BOOT while you plug it in.
