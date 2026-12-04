@@ -1,6 +1,9 @@
 // Glue for the village link (packages/mill_link.yaml).
 #pragma once
 
+#include <array>
+
+#include "esphome/components/light/light_state.h"
 #include "soc/soc_caps.h"
 #if SOC_USB_SERIAL_JTAG_SUPPORTED
 #include "hal/usb_serial_jtag_ll.h"
@@ -16,6 +19,14 @@ inline void release_usb_pins() {
 #if SOC_USB_SERIAL_JTAG_SUPPORTED
   usb_serial_jtag_ll_phy_enable_pad(false);
 #endif
+}
+
+// 1 if any of the four lights is on, else 0, for the hub's "Mill Lights". It
+// reads the target state that HA shows, not the fading values.
+inline float lights_on(const std::array<esphome::light::LightState *, 4> &lights) {
+  for (auto *light : lights)
+    if (light->remote_values.is_on()) return 1.0f;
+  return 0.0f;
 }
 
 }  // namespace mill_link

@@ -102,7 +102,7 @@ test_full_pass_with_stubs() {
   dir=$(new_repo with-secrets)
   run_check "$dir" esphome yamllint g++
   expected=""
-  for test in mill_disco_test mill_ramp_test mill_wled_test mill_link_test; do
+  for test in mill_disco_test mill_ramp_test mill_wled_test mill_link_test village_wave_test; do
     expected+="g++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/$test.cpp -o .esphome/host-tests/$test"
     expected+=$'\n'".esphome/host-tests/$test"$'\n'
   done
@@ -702,7 +702,7 @@ test_light_effects() {
     light=$(list_item "$lights" "^    id: $id$")
     effects=$(effect_list "$light")
     # Each line: type|name|update_interval. The interior lights also offer Lamplight.
-    expected=$'addressable_lambda|Disco|16ms\naddressable_lambda|WLED|16ms'
+    expected=$'addressable_lambda|Disco|16ms\naddressable_lambda|WLED|16ms\naddressable_lambda|Wave|16ms'
     [[ $id != mill_door_lamp ]] && expected=$'addressable_flicker|Lamplight|50ms\n'"$expected"
     expect_same "$name offers exactly the effects $(cut -d '|' -f 2 <<< "$expected" | tr '\n' ' ')" \
       "$expected" "$(cut -d '|' -f 1-3 <<< "$effects")"
@@ -718,6 +718,8 @@ test_light_effects() {
       "name: Disco update_interval: 16ms lambda: !lambda \\|- mill_disco::render\\(it, $index\\); "
     expect_setting "$name WLED only renders its own pixel ($index) through the light" "$(flat "$light")" \
       "name: WLED update_interval: 16ms lambda: !lambda \\|- mill_wled::render\\(it, $index\\); "
+    expect_setting "$name Wave renders its own pixel at village place $((index + 6))" "$(flat "$light")" \
+      "name: Wave update_interval: 16ms lambda: !lambda \\|- village_wave::render\\(it, $((index + 6))\\); "
   done
   found=$(plain_flickers "$lights")
   if [[ -z $found ]]; then
