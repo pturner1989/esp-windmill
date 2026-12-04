@@ -2,13 +2,14 @@
 // (packages/mill_lights.yaml), with no ESPHome dependency so
 // tests/village_wave_test.cpp can run it on the host.
 //
-// A wave of colour travels through ten places: the hub's six (cottage 0, pub
-// 1, bakery 2, post office 3, tree 4, pond 5), then the mill's four pixels
-// (6 to 9). Each place goes once round the colour wheel every kPeriodS
-// seconds, and each place shows the colour the place before it showed
-// kPeriodS / kPlaces seconds earlier, so the whole wheel is spread across the
-// village at once and moves along it. Both devices read the same wall clock
-// (SNTP), so the wave runs on from the hub's pond into the mill.
+// A wave of colour travels through ten places: the hub's six pixels (cottage
+// 0, pub 1, bakery 2, post office 3, and the tree's two uplighters 4 and 5),
+// then the mill's four pixels (6 to 9). Each place goes once round the colour
+// wheel every kPeriodS seconds, and each place shows the colour the place
+// before it showed kPeriodS / kPlaces seconds earlier, so the whole wheel is
+// spread across the village at once and moves along it. Both devices read the
+// same wall clock (SNTP), so the wave runs on from the hub's tree into the
+// mill.
 #pragma once
 
 #include <cmath>

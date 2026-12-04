@@ -25,7 +25,7 @@ int main() {
   check(near(hue(kPeriodS, 0), 0.0), "one period goes once round the wheel");
   check(near(hue(0.0, 1), 0.9), "each place lags the one before it by a tenth of the wheel");
   check(near(hue(kPeriodS / kPlaces, 1), hue(0.0, 0)), "a place shows the previous place's colour a step later");
-  check(near(hue(3.0, 6), hue(3.0 - 6 * kPeriodS / kPlaces, 0)), "the mill's first pixel follows on from the pond");
+  check(near(hue(3.0, 6), hue(3.0 - 6 * kPeriodS / kPlaces, 0)), "the mill's first pixel follows on from the tree");
   check(near(hue(86400.0, 3), hue(0.0, 3)), "the wave is the same either side of midnight");
   for (int p = 0; p < kPlaces; ++p) {
     const double h = hue(12345.678, p);

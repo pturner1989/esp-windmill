@@ -1,8 +1,10 @@
 // Wave glue: connects village_wave.h to the clock and a light's pixel. The
 // "Wave" effect of each place on the hub (village/hub.yaml) and each pixel on
-// the mill (packages/mill_lights.yaml) calls render() with its place number.
-// It writes only it[0], the light's own pixel, so the light's brightness, cap
-// and gamma apply, with the white channel dark.
+// the mill (packages/mill_lights.yaml) calls render() with the place of its
+// first pixel. It writes only the light's own pixels, each pixel the next
+// place on, so the light's brightness, cap and gamma apply, with the white
+// channel dark. The mill's lights and most of the hub's have one pixel; the
+// hub's tree has two (places 4 and 5).
 #pragma once
 
 #include <sys/time.h>
@@ -22,8 +24,11 @@ inline double now_s() {
 }
 
 inline void render(esphome::light::AddressableLight &it, int place) {
-  const Rgb c = colour(hue(now_s(), place));
-  it[0] = esphome::Color(c.r, c.g, c.b, 0);
+  const double t = now_s();
+  for (int32_t i = 0; i < it.size(); i++) {
+    const Rgb c = colour(hue(t, place + static_cast<int>(i)));
+    it[i] = esphome::Color(c.r, c.g, c.b, 0);
+  }
 }
 
 }  // namespace village_wave

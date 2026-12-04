@@ -175,7 +175,9 @@ The Mill Button works in disco, also with no WiFi or HA. A short press (50 ms to
 mill off as it does outside disco: the sails spin down, all four lights fade off, and "Disco Mode" turns
 off. A long press (hold 1 s to 5 s, then release) leaves disco: all four lights show the lamplight look
 within 4 s, and the sails keep their speed and direction, with no reversal. Other presses do nothing.
-The button never starts disco. Outside disco, the button acts as before.
+The button never starts disco on its own. Outside disco, the button acts as before. While the mill
+is linked to the Christmas village, a short press moves the village on to its next mode instead
+(see [Christmas village](#christmas-village)).
 
 Set the tempo with "Disco BPM" (60 to 180 in steps of 0.1) and the flashes per beat with "Disco Rate":
 ½× flashes each pixel every second beat, 1× every beat and 2× every beat and half beat. A change takes
@@ -212,8 +214,8 @@ lights take the lamplight look. The Mill Button turns the mill off as usual.
 ## Christmas village
 
 The mill sits in a Christmas village whose hub, an ESP32 devkit under the board (`village-hub`,
-"Christmas Village" in HA), lights six places from a chain of pixels: the cottage, pub, bakery,
-post office, tree and pond. The hub's config lives in `village/`:
+"Christmas Village" in HA), lights five places from a chain of six pixels: the cottage, pub, bakery,
+post office and tree (two uplighters from the window side, one light). The hub's config lives in `village/`:
 `village/hub.yaml` holds the node config with no secrets, `village/mill_link_hub.yaml` the hub's end
 of the link, and `village/local.yaml` adds `village/secrets.yaml` (copy
 `village/secrets.example.yaml`) for a build from this repo. `village/village_sign.yaml` is the
@@ -228,12 +230,15 @@ scales every place on the hub. The mill follows each change of mode:
 | Village Mode | The village | The mill |
 | --- | --- | --- |
 | Off | Dark | Off |
-| Evening | Warm lamplight in the buildings, a green twinkling tree, a pale blue pond | Sails turn, lamplight |
+| Evening | Warm lamplight in the buildings, a green twinkling tree | Sails turn, lamplight |
 | Disco | Each place pulses on the beat (alternate places on the off-beat), a new colour each beat | Sails turn, the disco chase |
-| Wave | A slow wave of colour flows from the cottage to the pond | Sails turn, the wave runs on up its four lights |
-| Snowy Night | Icy blue-white twinkle, a sparkling white tree, a pale blue pond | Sails stop, the same icy look |
+| Wave | A slow wave of colour flows from the cottage to the tree | Sails turn, the wave runs on up its four lights |
+| Snowy Night | Icy blue-white twinkle, a sparkling white tree | Sails stop, the same icy look |
 
-Between changes the Mill Button and HA work as usual. The hub also has "Mill Sails", "Mill Sail
+While the mill is linked, a short press of the Mill Button moves the whole village on to its
+next mode (Off, Evening, Disco, Wave, Snowy Night, then Off again); unlinked, it turns the mill on
+and off as before. A long press still reverses the sails or leaves disco. Between mode changes the
+mill's own controls in HA work as usual. The hub also has "Mill Sails", "Mill Sail
 Speed" and "Mill Lights", which control the mill over the link and show what the mill reports
 back, so one device runs the whole village. The hub shows "Mill Linked" and the mill shows
 "Village Linked" while the other end's packets arrive.
