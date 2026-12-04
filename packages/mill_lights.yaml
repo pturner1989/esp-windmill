@@ -6,7 +6,9 @@
 #   mill_stone_window (light "Mill Stone Floor Window", pixel 2),
 #   mill_bin_window (light "Mill Bin Floor Window", pixel 3),
 #   mill_door_lamp (light "Mill Door Lamp", pixel 0),
-#   mill_lamplight (script: the lamplight look on the lights in a mask).
+#   mill_lamplight (script: the lamplight look on the lights in a mask),
+#   mill_wave_look (script: all four lights on with "Wave"),
+#   mill_snow_look (script: the snowy night look on all four lights).
 # Each light applies its own colour correction, not the strip's, so the 60%
 # cap is on the strip and on the door lamp and door glow. The two window
 # lights have no cap (100%): they sit behind window masks, which take most of
@@ -30,6 +32,12 @@
 # for it, so the cap, gamma and the light's brightness apply. The package
 # takes DDP colours back to linear first, because WLED already put its gamma
 # on them. Before any packet, the pixel is dark.
+# Every light offers "Wave". It calls village_wave::render
+# (include/village_wave_esphome.h) with the light's place in the village's
+# wave: 6 plus its pixel number, so the colours run on from the hub's six
+# places (0 to 5) through the door lamp, door glow, stone floor window and bin
+# floor window. It writes only that light's own pixel, so the cap, gamma and
+# the light's brightness apply.
 
 light:
   - platform: esp32_rmt_led_strip
@@ -67,6 +75,10 @@ light:
           name: WLED
           update_interval: 16ms
           lambda: "mill_wled::render(it, 1);"
+      - addressable_lambda:
+          name: Wave
+          update_interval: 16ms
+          lambda: "village_wave::render(it, 7);"
 
   - platform: partition
     id: mill_stone_window
@@ -91,6 +103,10 @@ light:
           name: WLED
           update_interval: 16ms
           lambda: "mill_wled::render(it, 2);"
+      - addressable_lambda:
+          name: Wave
+          update_interval: 16ms
+          lambda: "village_wave::render(it, 8);"
 
   - platform: partition
     id: mill_bin_window
@@ -115,6 +131,10 @@ light:
           name: WLED
           update_interval: 16ms
           lambda: "mill_wled::render(it, 3);"
+      - addressable_lambda:
+          name: Wave
+          update_interval: 16ms
+          lambda: "village_wave::render(it, 9);"
 
   - platform: partition
     id: mill_door_lamp
@@ -135,6 +155,10 @@ light:
           name: WLED
           update_interval: 16ms
           lambda: "mill_wled::render(it, 0);"
+      - addressable_lambda:
+          name: Wave
+          update_interval: 16ms
+          lambda: "village_wave::render(it, 6);"
 
 script:
   # The lamplight look on the lights in `mask` (bit n is pixel n, so 15 is all
@@ -227,6 +251,78 @@ script:
       - if:
           condition:
             lambda: "return (mask & 8) && id(mill_bin_window).remote_values.is_on();"
+          then:
+            - light.turn_on:
+                id: mill_bin_window
+                effect: Lamplight
+
+  # All four lights on at full brightness with "Wave". A call that sets an
+  # effect skips the fade, so the wave starts at once. Callers stop any
+  # pending lamplight or snow look first, or it would end the wave.
+  - id: mill_wave_look
+    then:
+      - light.turn_on:
+          id: mill_door_glow
+          brightness: 100%
+          effect: Wave
+      - light.turn_on:
+          id: mill_stone_window
+          brightness: 100%
+          effect: Wave
+      - light.turn_on:
+          id: mill_bin_window
+          brightness: 100%
+          effect: Wave
+      - light.turn_on:
+          id: mill_door_lamp
+          brightness: 100%
+          effect: Wave
+
+  # The snowy night look on all four lights: fade to an icy blue-white, then
+  # start Lamplight's gentle flicker on the three interior lights, like the
+  # lamplight script. The ice is about 50/115/255 at the LED with the white
+  # channel at about 25: ESPHome applies gamma 2.8 after these inputs.
+  - id: mill_snow_look
+    mode: restart
+    then:
+      - light.turn_on: &snow
+          id: mill_door_glow
+          color_mode: RGB_WHITE
+          brightness: 100%
+          color_brightness: 100%
+          red: 55%
+          green: 75%
+          blue: 100%
+          white: 45%
+          effect: None
+      - light.turn_on:
+          <<: *snow
+          id: mill_stone_window
+      - light.turn_on:
+          <<: *snow
+          id: mill_bin_window
+      - light.turn_on:
+          <<: *snow
+          id: mill_door_lamp
+          brightness: 85%
+      - delay: 3s
+      - if:
+          condition:
+            lambda: "return id(mill_door_glow).remote_values.is_on();"
+          then:
+            - light.turn_on:
+                id: mill_door_glow
+                effect: Lamplight
+      - if:
+          condition:
+            lambda: "return id(mill_stone_window).remote_values.is_on();"
+          then:
+            - light.turn_on:
+                id: mill_stone_window
+                effect: Lamplight
+      - if:
+          condition:
+            lambda: "return id(mill_bin_window).remote_values.is_on();"
           then:
             - light.turn_on:
                 id: mill_bin_window

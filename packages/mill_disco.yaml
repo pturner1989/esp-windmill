@@ -66,7 +66,7 @@ switch:
 script:
   # Beat 0 now, then all four lights on at full brightness with "Disco". A
   # call that sets an effect skips the fade, so the chase starts at once. Stop
-  # any pending lamplight first, or it would end the chase.
+  # any pending lamplight or snow look first, or it would end the chase.
   - id: mill_disco_start
     then:
       - if:
@@ -74,6 +74,7 @@ script:
             switch.is_off: mill_disco_mode
           then:
             - script.stop: mill_lamplight
+            - script.stop: mill_snow_look
             - lambda: "mill_disco::start_now();"
             - switch.template.publish:
                 id: mill_disco_mode

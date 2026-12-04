@@ -5,24 +5,44 @@
 #   GPIO18, which reach the hub through the breakout on the mill's USB cable).
 # Exposes ids: mill_link_uart, mill_link_transport (packet transport;
 #   not mill_link, which would clash with the mill_link:: namespace),
-#   mill_link_heartbeat (sensor sent to the hub), village_mode and village_bpm
-#   (sensors from the hub), mill_link_follow (script, takes the mode).
+#   mill_link_heartbeat, mill_link_sails_now, mill_link_speed_now and
+#   mill_link_lights_now (sensors sent to the hub), village_mode, village_bpm,
+#   village_sails_cmd, village_speed_cmd and village_lights_cmd (sensors from
+#   the hub), mill_link_follow (script, takes the mode), mill_link_lights
+#   (script, takes lit: 1 or 0), village_clock (SNTP time).
 # Uses ids: mill_on and mill_off (scripts) from the controls package;
-#   mill_sails_turn (switch "Sails Turning") from the sails package;
-#   mill_disco_mode (switch "Disco Mode") and mill_disco_bpm (number
-#   "Disco BPM") from the disco package. The lambdas call
-#   mill_link::new_mode() from include/mill_link.h.
+#   mill_sails_turn (switch "Sails Turning") and mill_sail_speed (number "Sail
+#   Speed") from the sails package; mill_disco_mode (switch "Disco Mode") and
+#   mill_disco_bpm (number "Disco BPM") from the disco package; the four
+#   lights and mill_lamplight, mill_wave_look and mill_snow_look (scripts) from
+#   the lights package. The lambdas call mill_link:: functions from
+#   include/mill_link.h and include/mill_link_esphome.h.
 # The node config must release the USB pads at boot
 # (mill_link::release_usb_pins() in include/mill_link_esphome.h), or the
 # C3's USB PHY keeps loading both pins. After that the mill cannot be flashed
 # over USB without holding BOOT at power-up: update it over the air.
 #
-# The hub sends "Village Mode" (0 Off, 1 On, 2 Disco) and "Village Disco BPM"
-# every 3 s. The mill acts only when the mode changes, so the Mill Button and
-# HA still work between changes. The first mode after a mill restart counts as
-# a change, so the mill joins the village. The mill sends a heartbeat every 3 s;
-# the hub shows "Mill Linked" while it arrives, and the mill shows
-# "Village Linked" while the hub's packets arrive.
+# The hub sends "Village Mode" (0 Off, 1 Evening, 2 Disco, 3 Wave, 4 Snowy
+# Night) and "Village Disco BPM" every 3 s and on each change. The mill acts
+# only when the mode changes, so the Mill Button and HA still work between
+# changes. The first mode after a mill restart counts as a change, so the mill
+# joins the village.
+#
+# The hub's mill controls ("Mill Sails", "Mill Sail Speed", "Mill Lights")
+# arrive as commands (mill_link::new_command): the mill acts once on each
+# press on the hub, and never on a press from before a restart of either
+# device. The mill sends back whether its sails turn, its sail speed and
+# whether any light is on, so the hub's controls show the mill as it is.
+#
+# The mill sends a heartbeat every 3 s; the hub shows "Mill Linked" while it
+# arrives, and the mill shows "Village Linked" while the hub's packets arrive.
+#
+# "Wave" runs on the wall clock, which SNTP sets on both the hub and the mill,
+# so the wave flows from the hub's places on into the mill.
+
+time:
+  - platform: sntp
+    id: village_clock
 
 uart:
   - id: mill_link_uart
@@ -37,6 +57,9 @@ packet_transport:
     update_interval: 3s
     sensors:
       - mill_link_heartbeat
+      - mill_link_sails_now
+      - mill_link_speed_now
+      - mill_link_lights_now
     providers:
       - name: ${link_hub_name}
 
@@ -51,6 +74,20 @@ globals:
     type: uint32_t
     initial_value: "0"
     restore_value: false
+  # The last press count seen on each of the hub's mill controls, -1 until
+  # the first command arrives.
+  - id: mill_link_sails_seq
+    type: int
+    initial_value: "-1"
+    restore_value: false
+  - id: mill_link_speed_seq
+    type: int
+    initial_value: "-1"
+    restore_value: false
+  - id: mill_link_lights_seq
+    type: int
+    initial_value: "-1"
+    restore_value: false
 
 sensor:
   # Seconds since boot: any value will do, the hub only watches for arrivals.
@@ -59,6 +96,27 @@ sensor:
     internal: true
     update_interval: 3s
     lambda: "return (float) (millis() / 1000);"
+
+  # The mill as it is, for the hub's mill controls.
+  - platform: template
+    id: mill_link_sails_now
+    internal: true
+    update_interval: 1s
+    lambda: "return id(mill_sails_turn).state ? 1.0f : 0.0f;"
+
+  - platform: template
+    id: mill_link_speed_now
+    internal: true
+    update_interval: 1s
+    lambda: "return id(mill_sail_speed).state;"
+
+  - platform: template
+    id: mill_link_lights_now
+    internal: true
+    update_interval: 1s
+    lambda: >-
+      return mill_link::lights_on({id(mill_door_lamp), id(mill_door_glow),
+      id(mill_stone_window), id(mill_bin_window)});
 
   - platform: packet_transport
     id: village_mode
@@ -89,6 +147,42 @@ sensor:
                 id: mill_disco_bpm
                 value: !lambda "return x;"
 
+  # "Mill Sails" on the hub: 1 turn, 0 stop.
+  - platform: packet_transport
+    id: village_sails_cmd
+    provider: ${link_hub_name}
+    transport_id: mill_link_transport
+    remote_id: village_sails_cmd
+    internal: true
+    on_value:
+      - lambda: |-
+          const int on = mill_link::new_command(x, id(mill_link_sails_seq));
+          if (on >= 0) on ? id(mill_sails_turn).turn_on() : id(mill_sails_turn).turn_off();
+
+  # "Mill Sail Speed" on the hub, in half rpm (2 to 18).
+  - platform: packet_transport
+    id: village_speed_cmd
+    provider: ${link_hub_name}
+    transport_id: mill_link_transport
+    remote_id: village_speed_cmd
+    internal: true
+    on_value:
+      - lambda: |-
+          const int half = mill_link::new_command(x, id(mill_link_speed_seq));
+          if (half >= 2 && half <= 18) id(mill_sail_speed).make_call().set_value(half / 2.0f).perform();
+
+  # "Mill Lights" on the hub: 1 the lamplight look, 0 off.
+  - platform: packet_transport
+    id: village_lights_cmd
+    provider: ${link_hub_name}
+    transport_id: mill_link_transport
+    remote_id: village_lights_cmd
+    internal: true
+    on_value:
+      - lambda: |-
+          const int on = mill_link::new_command(x, id(mill_link_lights_seq));
+          if (on >= 0) id(mill_link_lights).execute(on);
+
 binary_sensor:
   - platform: template
     name: Village Linked
@@ -96,8 +190,9 @@ binary_sensor:
     lambda: "return id(mill_link_seen) != 0 && millis() - id(mill_link_seen) < 12000;"
 
 script:
-  # mode: 0 off, 1 on (sails turning, lamplight), 2 disco (sails turning,
-  # the disco chase).
+  # mode: 0 off; 1 evening (sails turning, lamplight); 2 disco (sails
+  # turning, the disco chase); 3 wave (sails turning, the village's colour
+  # wave); 4 snowy night (sails still, an icy flicker).
   - id: mill_link_follow
     mode: restart
     parameters:
@@ -110,13 +205,15 @@ script:
           tag: mill.link
       - if:
           condition:
-            lambda: "return mode == 0;"
+            lambda: "return mode == mill_link::kModeOff;"
           then:
+            - script.stop: mill_snow_look
             - script.execute: mill_off
       - if:
           condition:
-            lambda: "return mode == 1;"
+            lambda: "return mode == mill_link::kModeEvening;"
           then:
+            - script.stop: mill_snow_look
             - if:
                 condition:
                   switch.is_on: mill_disco_mode
@@ -128,7 +225,49 @@ script:
                   - script.execute: mill_on
       - if:
           condition:
-            lambda: "return mode == 2;"
+            lambda: "return mode == mill_link::kModeDisco;"
           then:
+            - script.stop: mill_snow_look
             - switch.turn_on: mill_sails_turn
             - switch.turn_on: mill_disco_mode
+      - if:
+          condition:
+            lambda: "return mode == mill_link::kModeWave;"
+          then:
+            # Leaving disco starts the lamplight look: stop it, then wave.
+            - switch.turn_off: mill_disco_mode
+            - script.stop: mill_lamplight
+            - script.stop: mill_snow_look
+            - switch.turn_on: mill_sails_turn
+            - script.execute: mill_wave_look
+      - if:
+          condition:
+            lambda: "return mode == mill_link::kModeSnowy;"
+          then:
+            - switch.turn_off: mill_disco_mode
+            - script.stop: mill_lamplight
+            - switch.turn_off: mill_sails_turn
+            - script.execute: mill_snow_look
+
+  # lit: 1 the lamplight look on all four lights, 0 all four off. Either way,
+  # disco and any pending look end first.
+  - id: mill_link_lights
+    mode: restart
+    parameters:
+      lit: int
+    then:
+      - switch.turn_off: mill_disco_mode
+      - script.stop: mill_lamplight
+      - script.stop: mill_snow_look
+      - if:
+          condition:
+            lambda: "return lit;"
+          then:
+            - script.execute:
+                id: mill_lamplight
+                mask: 15
+          else:
+            - light.turn_off: mill_door_glow
+            - light.turn_off: mill_stone_window
+            - light.turn_off: mill_bin_window
+            - light.turn_off: mill_door_lamp
