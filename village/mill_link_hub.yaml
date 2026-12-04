@@ -1,0 +1,79 @@
+# The village hub's end of the village link. The mill's end is
+# packages/mill_link.yaml. village/hub.yaml includes this file:
+#
+#   packages:
+#     mill_link: !include mill_link_hub.yaml
+#
+# The hub's esphome: name must match link_hub_name in windmill.yaml
+# (village-hub). Change the two pins below to any free pair on the hub.
+#
+# Wiring, from the breakout at the far end of the mill's USB cable:
+#   D+ (mill TX) -> 1 kohm -> GPIO33, hub RX
+#   D- (mill RX) <- 1 kohm <- GPIO32, hub TX
+#   GND          -> hub GND
+# On this village's USB-C breakout D+ is the blue wire and D- the white
+# (blue -> GPIO33, white -> GPIO32). Colours differ between breakouts.
+#   VBUS and GND -> the mill's own 5 V supply
+# The two supplies share only GND. Never join their 5 V.
+#
+# Uses from the hub's config: village_mode_select ("Village Mode": Off, On,
+# Disco) and village_bpm_number ("Village Disco BPM"). Both are sent to the
+# mill every 3 s and on each change, so the mill follows the village.
+# Gives HA on the hub "Mill Linked": on while the mill's heartbeat arrives.
+
+uart:
+  - id: village_mill_uart
+    tx_pin: GPIO32
+    rx_pin: GPIO33
+    baud_rate: 38400
+
+packet_transport:
+  - platform: uart
+    id: village_mill_link
+    uart_id: village_mill_uart
+    update_interval: 3s
+    sensors:
+      - village_mode
+      - village_bpm
+    providers:
+      - name: village-windmill
+
+globals:
+  - id: village_mill_seen
+    type: uint32_t
+    initial_value: "0"
+    restore_value: false
+
+sensor:
+  # What the mill takes: 0 off, 1 on, 2 disco.
+  - platform: template
+    id: village_mode
+    internal: true
+    update_interval: 1s
+    lambda: |-
+      auto index = id(village_mode_select).active_index();
+      return index.has_value() ? (float) index.value() : 0.0f;
+
+  - platform: template
+    id: village_bpm
+    internal: true
+    update_interval: 1s
+    lambda: "return id(village_bpm_number).state;"
+
+  # The mill's heartbeat.
+  - platform: packet_transport
+    id: village_mill_heartbeat
+    provider: village-windmill
+    transport_id: village_mill_link
+    remote_id: mill_link_heartbeat
+    internal: true
+    on_value:
+      - globals.set:
+          id: village_mill_seen
+          value: !lambda "return millis();"
+
+binary_sensor:
+  - platform: template
+    name: Mill Linked
+    device_class: connectivity
+    lambda: "return id(village_mill_seen) != 0 && millis() - id(village_mill_seen) < 12000;"

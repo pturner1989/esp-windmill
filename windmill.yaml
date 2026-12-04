@@ -15,6 +15,12 @@ substitutions:
   pixel_pin: GPIO6
   # Mill Button to ground. The internal pull-up holds it high.
   button_pin: GPIO5
+  # The village link (packages/mill_link.yaml) runs on the USB D+ and D- pins,
+  # which reach the hub through the breakout on the mill's USB cable.
+  # link_hub_name must match the hub's esphome name.
+  link_hub_name: village-hub
+  link_tx_pin: GPIO19
+  link_rx_pin: GPIO18
 
 esphome:
   name: ${name}
@@ -25,8 +31,8 @@ esphome:
     version: "1.0"
   # The disco maths and its glue, used by the "Disco" light effects, the sails
   # maths, used by the sails tick, and the WLED maths and its glue, used by
-  # the WLED listeners and the "WLED" light effects. A package cannot hold
-  # this node-level key, so the hub must copy it too.
+  # the WLED listeners and the "WLED" light effects, and the village link's
+  # glue. A package cannot hold this node-level key.
   includes:
     - include/mill_disco.h
     - include/mill_disco_esphome.h
@@ -34,6 +40,13 @@ esphome:
     - include/mill_ramp_esphome.h
     - include/mill_wled.h
     - include/mill_wled_esphome.h
+    - include/mill_link.h
+    - include/mill_link_esphome.h
+  # Take the USB pins from the USB PHY for the village link's UART.
+  on_boot:
+    priority: 1000
+    then:
+      - lambda: "mill_link::release_usb_pins();"
 
 esp32:
   board: esp32-c3-devkitm-1
@@ -74,3 +87,4 @@ packages:
   controls: !include packages/mill_controls.yaml
   disco: !include packages/mill_disco.yaml
   wled: !include packages/mill_wled.yaml
+  link: !include packages/mill_link.yaml

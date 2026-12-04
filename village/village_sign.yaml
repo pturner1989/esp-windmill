@@ -1,0 +1,210 @@
+# Merry Christmas lightbox: 7 SK6812 pixels on its own data pin from the village hub.
+#
+# Include it in the hub's config, choosing the data pin:
+#
+#   packages:
+#     sign: !include
+#       file: village_sign.yaml
+#       vars:
+#         sign_pin: GPIO25
+#
+# Wiring: hub pin -> 74AHCT125 (3.3 V to 5 V) -> 330 ohm -> P1 data in.
+# 5 V and GND from the hub's 5 V rail. Seven pixels draw at most about 0.4 A.
+#
+# Pixel order along the string (data enters at the left star):
+#   0     P1  left star    (own compartment)
+#   1-5   P2-P6 letters    (85 mm apart, between the two lines)
+#   6     P7  right star   (own compartment)
+#
+# Home Assistant gets:
+#   Sign effect       Warm glow / Twinkling stars / Slow wave / Candlelight /
+#                     Festive colours / Party chase / Off
+#   Sign brightness   10-100 %
+#   and the three lights themselves, for anything custom.
+# The sign starts dark after a power cut, like the rest of the board.
+
+light:
+  - platform: esp32_rmt_led_strip
+    id: sign_pixels
+    internal: true
+    pin: ${sign_pin}
+    num_leds: 7
+    chipset: SK6812
+    channel_colors: GRB
+    restore_mode: ALWAYS_OFF
+
+  - platform: partition
+    id: sign_star_left
+    name: Sign left star
+    restore_mode: ALWAYS_OFF
+    default_transition_length: 1s
+    segments:
+      - id: sign_pixels
+        from: 0
+        to: 0
+    effects:
+      - addressable_lambda:
+          name: Twinkle
+          update_interval: 30ms
+          lambda: |-
+            static float ph = random_float() * 6.28f;
+            ph += 0.07f + random_float() * 0.05f;
+            float v = 0.55f + 0.3f * sinf(ph) + 0.15f * sinf(ph * 2.7f);
+            if (random_float() < 0.008f) v = 1.0f;
+            it[0] = current_color * (uint8_t) (std::max(0.12f, std::min(v, 1.0f)) * 255);
+      - addressable_lambda:
+          name: Flash
+          update_interval: 30ms
+          lambda: |-
+            static uint32_t n = 0;
+            n++;
+            it[0] = current_color * (uint8_t) (((n / 11) % 2 == 0) ? 255 : 40);
+      - addressable_flicker:
+          name: Candlelight
+          intensity: 25%
+
+  - platform: partition
+    id: sign_letters
+    name: Sign letters
+    restore_mode: ALWAYS_OFF
+    default_transition_length: 1s
+    segments:
+      - id: sign_pixels
+        from: 1
+        to: 5
+    effects:
+      - addressable_lambda:
+          name: Slow wave
+          update_interval: 30ms
+          lambda: |-
+            static float t = 0;
+            t += 0.03f;
+            for (int i = 0; i < it.size(); i++) {
+              float v = 0.3f + 0.7f * (0.5f + 0.5f * sinf(t * 1.7f - i * 1.0f));
+              it[i] = current_color * (uint8_t) (v * 255);
+            }
+      - addressable_lambda:
+          name: Festive colours
+          update_interval: 30ms
+          lambda: |-
+            static uint32_t n = 0;
+            n++;
+            const Color c[3] = {Color(242, 38, 26), Color(38, 217, 77), Color(255, 184, 51)};
+            for (int i = 0; i < it.size(); i++) it[i] = c[(n / 95 + i) % 3];
+      - addressable_rainbow:
+          name: Party chase
+          speed: 25
+          width: 12
+      - addressable_flicker:
+          name: Candlelight
+          intensity: 25%
+
+  - platform: partition
+    id: sign_star_right
+    name: Sign right star
+    restore_mode: ALWAYS_OFF
+    default_transition_length: 1s
+    segments:
+      - id: sign_pixels
+        from: 6
+        to: 6
+    effects:
+      - addressable_lambda:
+          name: Twinkle
+          update_interval: 30ms
+          lambda: |-
+            static float ph = random_float() * 6.28f;
+            ph += 0.07f + random_float() * 0.05f;
+            float v = 0.55f + 0.3f * sinf(ph) + 0.15f * sinf(ph * 2.7f);
+            if (random_float() < 0.008f) v = 1.0f;
+            it[0] = current_color * (uint8_t) (std::max(0.12f, std::min(v, 1.0f)) * 255);
+      - addressable_lambda:
+          name: Flash
+          update_interval: 30ms
+          lambda: |-
+            static uint32_t n = 0;
+            n++;
+            it[0] = current_color * (uint8_t) (((n / 11) % 2 == 1) ? 255 : 40);
+      - addressable_flicker:
+          name: Candlelight
+          intensity: 25%
+
+select:
+  - platform: template
+    id: sign_effect
+    name: Sign effect
+    options:
+      - Warm glow
+      - Twinkling stars
+      - Slow wave
+      - Candlelight
+      - Festive colours
+      - Party chase
+      - "Off"
+    initial_option: "Off"
+    optimistic: true
+    restore_value: false
+    on_value:
+      - script.execute:
+          id: sign_apply
+          fx: !lambda "return (int) i;"
+
+number:
+  - platform: template
+    id: sign_brightness
+    name: Sign brightness
+    min_value: 10
+    max_value: 100
+    step: 5
+    initial_value: 70
+    unit_of_measurement: "%"
+    optimistic: true
+    restore_value: true
+    on_value:
+      - script.execute:
+          id: sign_apply
+          fx: !lambda "return (int) id(sign_effect).active_index().value_or(6);"
+
+script:
+  # fx is the option's position in Sign effect: 0 Warm glow ... 6 Off.
+  - id: sign_apply
+    mode: restart
+    parameters:
+      fx: int
+    then:
+      - if:
+          condition:
+            lambda: "return fx >= 6;"
+          then:
+            - light.turn_off: sign_star_left
+            - light.turn_off: sign_letters
+            - light.turn_off: sign_star_right
+          else:
+            - light.turn_on:
+                id: sign_letters
+                brightness: !lambda "return id(sign_brightness).state / 100.0f;"
+                red: 100%
+                green: !lambda "return fx == 3 ? 0.62f : 0.82f;"
+                blue: !lambda "return fx == 3 ? 0.28f : 0.60f;"
+                effect: !lambda |-
+                  static const char *const names[] = {"None", "None", "Slow wave", "Candlelight",
+                                                      "Festive colours", "Party chase"};
+                  return std::string(names[fx]);
+            - light.turn_on:
+                id: sign_star_left
+                brightness: !lambda "return id(sign_brightness).state / 100.0f;"
+                red: 100%
+                green: !lambda "return fx == 3 ? 0.62f : 0.72f;"
+                blue: 28%
+                effect: !lambda |-
+                  static const char *const names[] = {"None", "Twinkle", "Twinkle", "Candlelight", "Twinkle", "Flash"};
+                  return std::string(names[fx]);
+            - light.turn_on:
+                id: sign_star_right
+                brightness: !lambda "return id(sign_brightness).state / 100.0f;"
+                red: 100%
+                green: !lambda "return fx == 3 ? 0.62f : 0.72f;"
+                blue: 28%
+                effect: !lambda |-
+                  static const char *const names[] = {"None", "Twinkle", "Twinkle", "Candlelight", "Twinkle", "Flash"};
+                  return std::string(names[fx]);

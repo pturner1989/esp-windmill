@@ -208,3 +208,30 @@ Two ways to feed it, set up on the WLED device:
 
 A light that picks "WLED" while "Disco Mode" is on ends disco, as any other effect does: the other
 lights take the lamplight look. The Mill Button turns the mill off as usual.
+
+## Christmas village
+
+The mill sits in a Christmas village whose hub, an ESP32 devkit under the board (`village-hub`,
+"Christmas Village" in HA), lights six places from a chain of pixels: the cottage, pub, bakery,
+post office, tree and pond. The hub's config lives in `village/`:
+`village/hub.yaml` holds the node config with no secrets, `village/mill_link_hub.yaml` the hub's end
+of the link, and `village/local.yaml` adds `village/secrets.yaml` (copy
+`village/secrets.example.yaml`) for a build from this repo. `village/village_sign.yaml` is the
+"Merry Christmas" lightbox, not yet wired in.
+
+The hub and the mill talk over a wire: the mill's USB D+ and D- pins (GPIO19 and GPIO18) carry a
+38400 baud UART to the hub's GPIO33 and GPIO32, through the breakout on the mill's USB cable
+(`packages/mill_link.yaml`, wiring in `village/mill_link_hub.yaml`). "Village Mode" on the hub
+(Off, On, Disco) and "Village Disco BPM" go to the mill every 3 s. The mill follows each change of
+mode: Off turns the mill off, On starts the sails with the lamplight look, Disco starts the sails
+with the disco chase. Between changes the Mill Button and HA work as usual. The hub shows
+"Mill Linked" and the mill shows "Village Linked" while the other end's packets arrive.
+
+The link takes the C3's USB pins, so the mill no longer talks USB once it boots: update it over
+the air. To flash it over USB, hold BOOT while you plug it in.
+
+Build and flash the hub from this repo (it has a USB serial chip, so USB always works):
+
+```bash
+esphome run village/local.yaml --device /dev/ttyUSB0
+```

@@ -1,0 +1,134 @@
+# Village link: the mill's end of the wired link to the Christmas village hub.
+# The hub's end is village/mill_link_hub.yaml.
+# Needs substitutions: link_hub_name (the hub's esphome name, village-hub),
+#   link_tx_pin and link_rx_pin (the C3's USB D+ and D- pins, GPIO19 and
+#   GPIO18, which reach the hub through the breakout on the mill's USB cable).
+# Exposes ids: mill_link_uart, mill_link_transport (packet transport;
+#   not mill_link, which would clash with the mill_link:: namespace),
+#   mill_link_heartbeat (sensor sent to the hub), village_mode and village_bpm
+#   (sensors from the hub), mill_link_follow (script, takes the mode).
+# Uses ids: mill_on and mill_off (scripts) from the controls package;
+#   mill_sails_turn (switch "Sails Turning") from the sails package;
+#   mill_disco_mode (switch "Disco Mode") and mill_disco_bpm (number
+#   "Disco BPM") from the disco package. The lambdas call
+#   mill_link::new_mode() from include/mill_link.h.
+# The node config must release the USB pads at boot
+# (mill_link::release_usb_pins() in include/mill_link_esphome.h), or the
+# C3's USB PHY keeps loading both pins. After that the mill cannot be flashed
+# over USB without holding BOOT at power-up: update it over the air.
+#
+# The hub sends "Village Mode" (0 Off, 1 On, 2 Disco) and "Village Disco BPM"
+# every 3 s. The mill acts only when the mode changes, so the Mill Button and
+# HA still work between changes. The first mode after a mill restart counts as
+# a change, so the mill joins the village. The mill sends a heartbeat every 3 s;
+# the hub shows "Mill Linked" while it arrives, and the mill shows
+# "Village Linked" while the hub's packets arrive.
+
+uart:
+  - id: mill_link_uart
+    tx_pin: ${link_tx_pin}
+    rx_pin: ${link_rx_pin}
+    baud_rate: 38400
+
+packet_transport:
+  - platform: uart
+    id: mill_link_transport
+    uart_id: mill_link_uart
+    update_interval: 3s
+    sensors:
+      - mill_link_heartbeat
+    providers:
+      - name: ${link_hub_name}
+
+globals:
+  # The last mode followed, -1 until the first arrives.
+  - id: mill_link_mode
+    type: int
+    initial_value: "-1"
+    restore_value: false
+  # millis() at the last packet from the hub, 0 before any.
+  - id: mill_link_seen
+    type: uint32_t
+    initial_value: "0"
+    restore_value: false
+
+sensor:
+  # Seconds since boot: any value will do, the hub only watches for arrivals.
+  - platform: template
+    id: mill_link_heartbeat
+    internal: true
+    update_interval: 3s
+    lambda: "return (float) (millis() / 1000);"
+
+  - platform: packet_transport
+    id: village_mode
+    provider: ${link_hub_name}
+    transport_id: mill_link_transport
+    remote_id: village_mode
+    internal: true
+    on_value:
+      - globals.set:
+          id: mill_link_seen
+          value: !lambda "return millis();"
+      - lambda: |-
+          const int mode = mill_link::new_mode(x, id(mill_link_mode));
+          if (mode >= 0) id(mill_link_follow).execute(mode);
+
+  - platform: packet_transport
+    id: village_bpm
+    provider: ${link_hub_name}
+    transport_id: mill_link_transport
+    remote_id: village_bpm
+    internal: true
+    on_value:
+      - if:
+          condition:
+            lambda: "return !std::isnan(x) && fabsf(x - id(mill_disco_bpm).state) >= 0.05f;"
+          then:
+            - number.set:
+                id: mill_disco_bpm
+                value: !lambda "return x;"
+
+binary_sensor:
+  - platform: template
+    name: Village Linked
+    device_class: connectivity
+    lambda: "return id(mill_link_seen) != 0 && millis() - id(mill_link_seen) < 12000;"
+
+script:
+  # mode: 0 off, 1 on (sails turning, lamplight), 2 disco (sails turning,
+  # the disco chase).
+  - id: mill_link_follow
+    mode: restart
+    parameters:
+      mode: int
+    then:
+      - logger.log:
+          format: "Village mode %d"
+          args: ["mode"]
+          level: INFO
+          tag: mill.link
+      - if:
+          condition:
+            lambda: "return mode == 0;"
+          then:
+            - script.execute: mill_off
+      - if:
+          condition:
+            lambda: "return mode == 1;"
+          then:
+            - if:
+                condition:
+                  switch.is_on: mill_disco_mode
+                then:
+                  # Leaving disco gives all four lights the lamplight look.
+                  - switch.turn_on: mill_sails_turn
+                  - switch.turn_off: mill_disco_mode
+                else:
+                  - script.execute: mill_on
+      - if:
+          condition:
+            lambda: "return mode == 2;"
+          then:
+            - switch.turn_on: mill_sails_turn
+            - switch.turn_on: mill_disco_mode

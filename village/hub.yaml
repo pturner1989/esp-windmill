@@ -1,0 +1,356 @@
+# The Christmas village hub's node config, with no secrets, so the ESPHome
+# dashboard in HA can pull it from GitHub. village/local.yaml adds the secrets
+# for a build from this repo, and the dashboard's village-hub.yaml adds its own.
+
+# Christmas village hub: the ESP32 devkit under the board.
+#
+# It lights six places, each from one SK6812 RGBW pixel set into the
+# landscape base and shining up into the model. The pixels are chained in
+# this order:
+#   pixel 0  cottage      (data enters here)
+#   pixel 1  pub
+#   pixel 2  bakery
+#   pixel 3  post office
+#   pixel 4  tree
+#   pixel 5  pond
+# and keeps the windmill in step over the wired link (mill_link_hub.yaml in
+# this folder; the mill's end is packages/mill_link.yaml).
+#
+# "Village Brightness" scales every place in every mode (40% to start).
+# "Village Mode" (Off / On / Disco) runs both: the village here, and the
+# mill, which follows it over the link. Everything starts Off after a power cut.
+# On: the four buildings glow with warm lamplight, the tree twinkles green
+# and the pond shimmers pale blue. Disco: every place pulses on the beat with
+# a new colour each beat, alternate places on the off-beat.
+#
+# Wiring:
+#   GPIO16 -> 330 ohm -> cottage DIN; each DOUT -> the next pixel's DIN
+#   5 V and GND from the power supply to every pixel; ESP32 GND to the same GND
+#   Mill link (from the breakout on the mill's USB cable):
+#     D+ -> 1 kohm -> GPIO33     D- <- 1 kohm <- GPIO32     GND -> ESP32 GND
+#
+# To add a place later: raise num_leds, copy a partition block (with the next
+# pixel number and its own Disco offsets), and add it to the apply_mode script.
+
+substitutions:
+  name: village-hub                 # the mill's link_hub_name must match
+  friendly: Christmas Village
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly}
+  # The ESPHome dashboard needs this to adopt the node.
+  project:
+    name: pturner1989.village-hub
+    version: "1.1"
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+logger:
+
+# local.yaml and the dashboard's config add the encryption key.
+api:
+
+ota:
+  - platform: esphome
+    id: hub_ota
+
+wifi:
+  ap:
+    ssid: Village Fallback
+
+captive_portal:
+
+# Lets the ESPHome dashboard in HA adopt the node and build it from this file
+# on GitHub.
+dashboard_import:
+  package_import_url: github://pturner1989/esp-windmill/village/hub.yaml@main
+
+# ---------- The one control ----------
+select:
+  - platform: template
+    id: village_mode_select
+    name: Village Mode
+    options:
+      - "Off"
+      - "On"
+      - "Disco"
+    initial_option: "Off"
+    optimistic: true
+    restore_value: false
+    # A template select sets up at HARDWARE (800), before the lights (799),
+    # and publishes its initial option there, which runs apply_mode on lights
+    # that are not set up yet: the hub crashed at every boot. Set up after
+    # them instead.
+    setup_priority: 700
+    on_value:
+      - script.execute:
+          id: apply_mode
+          level: !lambda "return (int) i;"
+
+number:
+  # Shared with the mill over the link, so both keep the same beat in Disco.
+  - platform: template
+    id: village_bpm_number
+    name: Village Disco BPM
+    min_value: 60
+    max_value: 180
+    step: 1
+    initial_value: 120
+    optimistic: true
+    restore_value: true
+
+  # Scales every place in every mode. Changing it restyles the current mode
+  # at once. Sets up after the lights, like Village Mode.
+  - platform: template
+    id: village_brightness_number
+    name: Village Brightness
+    unit_of_measurement: "%"
+    min_value: 5
+    max_value: 100
+    step: 5
+    initial_value: 40
+    optimistic: true
+    restore_value: true
+    setup_priority: 700
+    on_value:
+      - script.execute:
+          id: apply_mode
+          level: !lambda "return (int) id(village_mode_select).active_index().value_or(0);"
+
+script:
+  # level is the Village Mode position: 0 Off, 1 On, 2 Disco.
+  - id: apply_mode
+    mode: restart
+    parameters:
+      level: int
+    then:
+      - if:
+          condition:
+            lambda: "return level == 0;"
+          then:
+            - light.turn_off: cottage
+            - light.turn_off: pub
+            - light.turn_off: bakery
+            - light.turn_off: post_office
+            - light.turn_off: tree
+            - light.turn_off: pond
+      - if:
+          condition:
+            lambda: "return level == 1;"
+          then:
+            - light.turn_on: &lamplight_on
+                id: cottage
+                brightness: !lambda "return id(village_brightness_number).state / 100.0f * 0.7f;"
+                color_brightness: 35%
+                red: 100%
+                green: 45%
+                blue: 0%
+                white: 100%
+                effect: Lamplight
+            - light.turn_on:
+                <<: *lamplight_on
+                id: pub
+            - light.turn_on:
+                <<: *lamplight_on
+                id: bakery
+            - light.turn_on:
+                <<: *lamplight_on
+                id: post_office
+            - light.turn_on:
+                id: tree
+                brightness: !lambda "return id(village_brightness_number).state / 100.0f * 0.6f;"
+                color_brightness: 100%
+                red: 10%
+                green: 100%
+                blue: 15%
+                white: 0%
+                effect: Candlelight
+            - light.turn_on:
+                id: pond
+                brightness: !lambda "return id(village_brightness_number).state / 100.0f * 0.45f;"
+                color_brightness: 60%
+                red: 40%
+                green: 75%
+                blue: 100%
+                white: 40%
+                effect: Lamplight
+      - if:
+          condition:
+            lambda: "return level == 2;"
+          then:
+            - light.turn_on: &disco_on
+                id: cottage
+                brightness: !lambda "return id(village_brightness_number).state / 100.0f;"
+                color_brightness: 100%
+                white: 0%
+                effect: Disco
+            - light.turn_on:
+                <<: *disco_on
+                id: pub
+            - light.turn_on:
+                <<: *disco_on
+                id: bakery
+            - light.turn_on:
+                <<: *disco_on
+                id: post_office
+            - light.turn_on:
+                <<: *disco_on
+                id: tree
+            - light.turn_on:
+                <<: *disco_on
+                id: pond
+
+# ---------- Place pixels ----------
+# Each place can also be set on its own from Home Assistant. Every place has
+# the same Lamplight and Candlelight effects, and its own Disco: a pulse on
+# every beat (or off-beat) and a new colour each beat, with a hue offset so
+# neighbours differ.
+light:
+  # All six pixels. Hidden from Home Assistant; use the places below.
+  - platform: esp32_rmt_led_strip
+    id: village_pixels
+    internal: true
+    pin: GPIO16
+    num_leds: 6
+    chipset: SK6812
+    channel_colors: GRBW            # if red shows as green, try RGBW
+
+  - platform: partition
+    id: cottage
+    name: Cottage
+    restore_mode: ALWAYS_OFF
+    default_transition_length: 2s
+    segments:
+      - id: village_pixels
+        from: 0
+        to: 0
+    effects:
+      - &lamplight
+        flicker:
+          name: Lamplight
+          alpha: 94%
+          intensity: 12%
+      - &candlelight
+        addressable_flicker:
+          name: Candlelight
+          intensity: 25%
+      - addressable_lambda:
+          name: Disco
+          update_interval: 20ms
+          lambda: |-
+            const float b = millis() / 1000.0f * id(village_bpm_number).state / 60.0f;
+            const float ph = b - floorf(b), v = 0.12f + 0.88f * (1.0f - ph) * (1.0f - ph);
+            it[0] = ESPHSVColor((uint8_t) ((uint32_t) b * 47), 240, (uint8_t) (v * 255));
+            it[0].set_white(0);
+
+  - platform: partition
+    id: pub
+    name: Pub
+    restore_mode: ALWAYS_OFF
+    default_transition_length: 2s
+    segments:
+      - id: village_pixels
+        from: 1
+        to: 1
+    effects:
+      - *lamplight
+      - *candlelight
+      - addressable_lambda:
+          name: Disco
+          update_interval: 20ms
+          lambda: |-
+            const float b = millis() / 1000.0f * id(village_bpm_number).state / 60.0f + 0.5f;
+            const float ph = b - floorf(b), v = 0.12f + 0.88f * (1.0f - ph) * (1.0f - ph);
+            it[0] = ESPHSVColor((uint8_t) ((uint32_t) b * 47 + 128), 240, (uint8_t) (v * 255));
+            it[0].set_white(0);
+
+  - platform: partition
+    id: bakery
+    name: Bakery
+    restore_mode: ALWAYS_OFF
+    default_transition_length: 2s
+    segments:
+      - id: village_pixels
+        from: 2
+        to: 2
+    effects:
+      - *lamplight
+      - *candlelight
+      - addressable_lambda:
+          name: Disco
+          update_interval: 20ms
+          lambda: |-
+            const float b = millis() / 1000.0f * id(village_bpm_number).state / 60.0f;
+            const float ph = b - floorf(b), v = 0.12f + 0.88f * (1.0f - ph) * (1.0f - ph);
+            it[0] = ESPHSVColor((uint8_t) ((uint32_t) b * 47 + 43), 240, (uint8_t) (v * 255));
+            it[0].set_white(0);
+
+  - platform: partition
+    id: post_office
+    name: Post Office
+    restore_mode: ALWAYS_OFF
+    default_transition_length: 2s
+    segments:
+      - id: village_pixels
+        from: 3
+        to: 3
+    effects:
+      - *lamplight
+      - *candlelight
+      - addressable_lambda:
+          name: Disco
+          update_interval: 20ms
+          lambda: |-
+            const float b = millis() / 1000.0f * id(village_bpm_number).state / 60.0f + 0.5f;
+            const float ph = b - floorf(b), v = 0.12f + 0.88f * (1.0f - ph) * (1.0f - ph);
+            it[0] = ESPHSVColor((uint8_t) ((uint32_t) b * 47 + 171), 240, (uint8_t) (v * 255));
+            it[0].set_white(0);
+
+  - platform: partition
+    id: tree
+    name: Tree
+    restore_mode: ALWAYS_OFF
+    default_transition_length: 2s
+    segments:
+      - id: village_pixels
+        from: 4
+        to: 4
+    effects:
+      - *lamplight
+      - *candlelight
+      - addressable_lambda:
+          name: Disco
+          update_interval: 20ms
+          lambda: |-
+            const float b = millis() / 1000.0f * id(village_bpm_number).state / 60.0f;
+            const float ph = b - floorf(b), v = 0.12f + 0.88f * (1.0f - ph) * (1.0f - ph);
+            it[0] = ESPHSVColor((uint8_t) ((uint32_t) b * 47 + 86), 240, (uint8_t) (v * 255));
+            it[0].set_white(0);
+
+  - platform: partition
+    id: pond
+    name: Pond
+    restore_mode: ALWAYS_OFF
+    default_transition_length: 2s
+    segments:
+      - id: village_pixels
+        from: 5
+        to: 5
+    effects:
+      - *lamplight
+      - *candlelight
+      - addressable_lambda:
+          name: Disco
+          update_interval: 20ms
+          lambda: |-
+            const float b = millis() / 1000.0f * id(village_bpm_number).state / 60.0f + 0.5f;
+            const float ph = b - floorf(b), v = 0.12f + 0.88f * (1.0f - ph) * (1.0f - ph);
+            it[0] = ESPHSVColor((uint8_t) ((uint32_t) b * 47 + 214), 240, (uint8_t) (v * 255));
+            it[0].set_white(0);
+
+packages:
+  mill_link: !include mill_link_hub.yaml
