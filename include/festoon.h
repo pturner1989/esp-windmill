@@ -1,0 +1,78 @@
+// The festoon string's maths, with no ESPHome dependency so
+// tests/festoon_test.cpp can run it on the host. village/festoon.yaml drives
+// the string through include/festoon_esphome.h.
+//
+// The string is two wires with two groups of LEDs across them, wired in
+// opposite directions: current one way lights group A, the other way group B.
+// The hub drives each wire from a GPIO with PWM, B's pulse starting half a
+// period after A's. While each duty stays at kMaxDuty (half) or below the two
+// pulses never overlap, so each group's brightness is its own duty.
+#pragma once
+
+#include <cmath>
+
+namespace festoon {
+
+// Each group's share of the PWM period at full brightness.
+constexpr float kMaxDuty = 0.5f;
+// Seconds for Wave to cross from group A to group B and back.
+constexpr double kWavePeriodS = 6.0;
+// Seconds for one Breathe.
+constexpr double kBreathePeriodS = 5.0;
+
+constexpr double kPi = 3.14159265358979323846;
+
+// Each group's level, 0 to 1, before the light's brightness and gamma.
+struct Levels {
+  float a, b;
+};
+
+inline float clamp01(float v) { return v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v); }
+
+inline double frac(double v) { return v - std::floor(v); }
+
+// The PWM duty for a level the light has already gamma-corrected.
+inline float duty(float level) { return kMaxDuty * clamp01(level); }
+
+// The gamma-corrected level for an effect's level at the light's brightness.
+inline float corrected(float level, float brightness, float gamma) {
+  return std::pow(clamp01(level * brightness), gamma);
+}
+
+// Wave: the light crosses slowly from group A to group B and back.
+inline Levels wave(double t) {
+  const float a = static_cast<float>(0.5 + 0.5 * std::cos(2.0 * kPi * frac(t / kWavePeriodS)));
+  return {a, 1.0f - a};
+}
+
+// The village's Disco pulse: full at the beat, fading to a glow by the next.
+inline float pulse(double phase) {
+  const double p = 1.0 - frac(phase);
+  return static_cast<float>(0.12 + 0.88 * p * p);
+}
+
+// Disco: group A pulses on the beat, group B on the off-beat, as the hub's
+// places do.
+inline Levels disco(double t, float bpm) {
+  const double beats = t * bpm / 60.0;
+  return {pulse(beats), pulse(beats + 0.5)};
+}
+
+// One group's shimmer: a gentle, uneven waver between 0.4 and 1.
+inline float shimmer(double x) {
+  return static_cast<float>(0.7 + 0.18 * std::sin(x) + 0.12 * std::sin(2.7 * x + 1.0));
+}
+
+// Twinkle: each group shimmers on its own, at its own pace.
+inline Levels twinkle(double t) {
+  // Reduce first, so the sines stay precise however long the hub has run.
+  return {shimmer(2.0 * kPi * frac(t / 3.3)), shimmer(2.0 * kPi * frac(t / 2.7) + 4.0)};
+}
+
+// Breathe: both groups rise and fall together, never quite to dark.
+inline Levels breathe(double t) {
+  const float v = static_cast<float>(0.625 - 0.375 * std::cos(2.0 * kPi * frac(t / kBreathePeriodS)));
+  return {v, v};
+}
+
+}  // namespace festoon
