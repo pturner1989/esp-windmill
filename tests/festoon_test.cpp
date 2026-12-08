@@ -41,10 +41,13 @@ int main() {
     check(near(l.a + l.b, 1.0), "Wave keeps the total light steady");
   }
 
-  check(near(disco(0.0, 120.0f).a, 1.0), "Disco group A is full on the beat");
-  check(near(disco(0.0, 120.0f).b, pulse(0.5)), "Disco group B is half way through its pulse on the beat");
-  check(near(disco(0.25, 120.0f).b, 1.0), "Disco group B is full on the off-beat (120 bpm)");
-  check(near(pulse(0.999999), 0.12), "the pulse fades to a glow, not to dark");
+  check(near(disco(0.0, 120.0f).a, 1.0) && near(disco(0.0, 120.0f).b, kChaseLow), "Disco: A is lit on the beat, B is out");
+  check(near(disco(0.25, 120.0f).b, 1.0) && near(disco(0.25, 120.0f).a, kChaseLow), "Disco: B is lit on the off-beat (120 bpm), A is out");
+  for (double t = 0.0; t < 2.0; t += 0.003) {
+    const Levels l = disco(t, 120.0f);
+    check(l.a >= kChaseLow - 1e-6 && l.b >= kChaseLow - 1e-6, "the chase never goes dark");
+    check(near(l.a + l.b, 1.0f + kChaseLow), "one group is lit as the other goes out");
+  }
 
   for (double t = 0.0; t < 60.0; t += 0.05) {
     check(in_range(twinkle(t), 0.39f, 1.0f), "Twinkle stays between 0.4 and 1");

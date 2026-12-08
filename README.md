@@ -230,10 +230,10 @@ scales every place on the hub (every mode runs the places at full Village Bright
 | Village Mode | The village | The mill |
 | --- | --- | --- |
 | Off | Dark | Off |
-| Evening | Warm lamplight in the cottage and pub, a snowy white snowman, a flickering firepit, a green twinkling tree | Sails turn, lamplight |
-| Disco | Each place pulses on the beat (alternate places on the off-beat), a new colour each beat | Sails turn, the disco chase |
-| Wave | A slow wave of colour flows from the cottage to the tree | Sails turn, the wave runs on up its four lights |
-| Snowy Night | Icy blue-white twinkle, a sparkling white snowman and tree, the firepit still burning | Sails stop, the same icy look |
+| Evening | Warm lamplight in the cottage and pub, a snowy white snowman, a flickering firepit, a green twinkling tree | Sails turn at 4 rpm, lamplight |
+| Disco | A party with no flashing: each place holds a festive colour and switches to the next each bar, the colours passing along the village; the firepit keeps burning | Sails turn fastest, at 7 rpm, its lights join the party's colours |
+| Wave | A slow wave of colour flows from the cottage to the tree | Sails turn at 5.5 rpm, the wave runs on up its four lights |
+| Snowy Night | Icy blue-white twinkle, a sparkling white snowman and tree, the firepit still burning | Sails turn slowly, at 2 rpm, the same icy look |
 
 While the mill is linked, a short press of the Mill Button moves the whole village on to its
 next mode (Off, Evening, Disco, Wave, Snowy Night, then Off again); unlinked, it turns the mill on
@@ -247,7 +247,7 @@ back, so one device runs the whole village. The hub shows "Mill Linked" and the 
 festoons and the path to the mill. Its two wires go straight to GPIO26 and GPIO27, with no driver
 board or modes box: the string holds two groups of LEDs wired in opposite directions, and the hub
 lights each group in turn with PWM, so each dims on its own. It follows Village Mode: steady in
-Evening, group A on the beat and group B on the off-beat in Disco, a slow crossfade between the
+Evening, a chase between group A and group B on the beat in Disco, a slow crossfade between the
 groups in Wave, and twinkling in Snowy Night, at Village Brightness. In HA it is dimmable and also
 has Breathe, and Group A only and Group B only to see which LEDs are which.
 

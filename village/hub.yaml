@@ -23,19 +23,23 @@
 #   Evening: the cottage and pub glow with warm lamplight, the snowman shines
 #     snowy white, the firepit flickers like flames and the tree twinkles
 #     green; the mill turns, lamplit.
-#   Disco: every place pulses on the beat with a new colour each beat,
-#     alternate places on the off-beat; the mill turns and joins the disco.
+#   Disco: a party, with no flashing. Each place holds a festive colour and
+#     switches to the next each bar (four beats), the colours passing along
+#     the village and on up the mill's lights; the firepit keeps burning;
+#     the festoon's two groups chase each other on the beat.
+#   The mill's sails turn in every mode but Off, each at its own speed:
+#   Snowy Night slowest (2 rpm), then Evening (4), Wave (5.5), Disco (7).
 #   Wave: a slow wave of colour flows from the cottage through to the tree,
 #     then on up the mill's four lights; the mill turns.
 #   Snowy Night: icy blue-white, gently twinkling, the snowman and tree
-#     sparkling white, the firepit still burning; the mill's sails stop and
-#     it takes the same ice.
+#     sparkling white, the firepit still burning; the mill's sails turn
+#     slowly and it takes the same ice.
 # "Cycle Modes" and the daily schedule are in schedule.yaml.
 # The mill's own controls are here too ("Mill Sails", "Mill Sail Speed",
 # "Mill Lights": mill_link_hub.yaml).
 # "Festoon Lights" (festoon.yaml), the string along the festoons and the path
 # to the mill, follows Village Mode too: steady in Evening, A and B on the
-# beat and off-beat in Disco, a crossfade in Wave, twinkling in Snowy Night.
+# beat and off-beat (a chase) in Disco, a crossfade in Wave, twinkling in Snowy Night.
 #
 # Wiring:
 #   GPIO16 -> 330 ohm -> cottage DIN; each DOUT -> the next pixel's DIN
@@ -45,7 +49,7 @@
 #   Festoon string: its two wires to GPIO26 and GPIO27 (festoon.yaml)
 #
 # To add a place later: raise num_leds, copy a partition block (with the next
-# pixel number and its own Disco offsets), and add it to the apply_mode script.
+# pixel number in its Disco and Wave), and add it to the apply_mode script.
 
 substitutions:
   name: village-hub                 # the mill's link_hub_name must match
@@ -67,6 +71,8 @@ esphome:
     - ../include/festoon.h
     - ../include/festoon_esphome.h
     - ../include/village_schedule.h
+    - ../include/village_party.h
+    - ../include/village_party_esphome.h
 
 esp32:
   board: esp32dev
@@ -238,7 +244,7 @@ script:
                 <<: *disco_on
                 id: snowman
             - light.turn_on:
-                <<: *disco_on
+                <<: *fire_on
                 id: firepit
             - light.turn_on:
                 <<: *disco_on
@@ -317,9 +323,10 @@ script:
 
 # ---------- Place pixels ----------
 # Each place can also be set on its own from Home Assistant. Every place has
-# the same Lamplight and Candlelight effects, and its own Disco: a pulse on
-# every beat (or off-beat) and a new colour each beat, with a hue offset so
-# neighbours differ. Every place also has Wave, which calls
+# the same Lamplight and Candlelight effects, and Disco, the party
+# (include/village_party.h): it calls village_party::render with its place in
+# the village (its first pixel number), so neighbours differ. Every place
+# also has Wave, which calls
 # village_wave::render (include/village_wave_esphome.h) with its place in the
 # wave: its first pixel number, so the tree's two pixels are places 4 and 5.
 # The mill's lights are places 6 to 9.
@@ -358,11 +365,7 @@ light:
       - addressable_lambda:
           name: Disco
           update_interval: 20ms
-          lambda: |-
-            const float b = millis() / 1000.0f * id(village_bpm_number).state / 60.0f;
-            const float ph = b - floorf(b), v = 0.12f + 0.88f * (1.0f - ph) * (1.0f - ph);
-            it[0] = ESPHSVColor((uint8_t) ((uint32_t) b * 47), 240, (uint8_t) (v * 255));
-            it[0].set_white(0);
+          lambda: "village_party::render(it, 0, id(village_bpm_number).state);"
       - addressable_lambda:
           name: Wave
           update_interval: 20ms
@@ -383,11 +386,7 @@ light:
       - addressable_lambda:
           name: Disco
           update_interval: 20ms
-          lambda: |-
-            const float b = millis() / 1000.0f * id(village_bpm_number).state / 60.0f + 0.5f;
-            const float ph = b - floorf(b), v = 0.12f + 0.88f * (1.0f - ph) * (1.0f - ph);
-            it[0] = ESPHSVColor((uint8_t) ((uint32_t) b * 47 + 128), 240, (uint8_t) (v * 255));
-            it[0].set_white(0);
+          lambda: "village_party::render(it, 1, id(village_bpm_number).state);"
       - addressable_lambda:
           name: Wave
           update_interval: 20ms
@@ -408,11 +407,7 @@ light:
       - addressable_lambda:
           name: Disco
           update_interval: 20ms
-          lambda: |-
-            const float b = millis() / 1000.0f * id(village_bpm_number).state / 60.0f;
-            const float ph = b - floorf(b), v = 0.12f + 0.88f * (1.0f - ph) * (1.0f - ph);
-            it[0] = ESPHSVColor((uint8_t) ((uint32_t) b * 47 + 43), 240, (uint8_t) (v * 255));
-            it[0].set_white(0);
+          lambda: "village_party::render(it, 2, id(village_bpm_number).state);"
       - addressable_lambda:
           name: Wave
           update_interval: 20ms
@@ -445,11 +440,7 @@ light:
       - addressable_lambda:
           name: Disco
           update_interval: 20ms
-          lambda: |-
-            const float b = millis() / 1000.0f * id(village_bpm_number).state / 60.0f + 0.5f;
-            const float ph = b - floorf(b), v = 0.12f + 0.88f * (1.0f - ph) * (1.0f - ph);
-            it[0] = ESPHSVColor((uint8_t) ((uint32_t) b * 47 + 171), 240, (uint8_t) (v * 255));
-            it[0].set_white(0);
+          lambda: "village_party::render(it, 3, id(village_bpm_number).state);"
       - addressable_lambda:
           name: Wave
           update_interval: 20ms
@@ -470,13 +461,7 @@ light:
       - addressable_lambda:
           name: Disco
           update_interval: 20ms
-          lambda: |-
-            const float b = millis() / 1000.0f * id(village_bpm_number).state / 60.0f;
-            const float ph = b - floorf(b), v = 0.12f + 0.88f * (1.0f - ph) * (1.0f - ph);
-            for (int i = 0; i < it.size(); i++) {
-              it[i] = ESPHSVColor((uint8_t) ((uint32_t) b * 47 + 86), 240, (uint8_t) (v * 255));
-              it[i].set_white(0);
-            }
+          lambda: "village_party::render(it, 4, id(village_bpm_number).state);"
       - addressable_lambda:
           name: Wave
           update_interval: 20ms

@@ -15,6 +15,19 @@ constexpr int kModeWave = 3;
 constexpr int kModeSnowy = 4;
 constexpr int kModeLast = kModeSnowy;
 
+// The sails' speed in rpm for each village mode: they turn in every mode but
+// Off, slowest in Snowy Night and fastest in Disco. A whole or half rpm, as
+// the mill's "Sail Speed" steps. 0 for Off or no mode.
+inline float sail_speed(int mode) {
+  switch (mode) {
+    case kModeEvening: return 4.0f;
+    case kModeDisco: return 7.0f;
+    case kModeWave: return 5.5f;
+    case kModeSnowy: return 2.0f;
+    default: return 0.0f;
+  }
+}
+
 // The village mode to follow for a received value x, or -1 when x is no mode
 // or the mode already followed. A new mode becomes `last`. `last` starts at
 // -1, so the first mode after a restart is new.
