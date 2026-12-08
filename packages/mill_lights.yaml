@@ -32,6 +32,9 @@
 # for it, so the cap, gamma and the light's brightness apply. The package
 # takes DDP colours back to linear first, because WLED already put its gamma
 # on them. Before any packet, the pixel is dark.
+# Every light also offers "Party", the village's Disco: it calls
+# village_party::render (include/village_party_esphome.h) with the same place
+# as its Wave and the Disco BPM, so the colours switch each bar with the hub's.
 # Every light offers "Wave". It calls village_wave::render
 # (include/village_wave_esphome.h) with the light's place in the village's
 # wave: 6 plus its pixel number, so the colours run on from the hub's six
@@ -79,6 +82,10 @@ light:
           name: Wave
           update_interval: 16ms
           lambda: "village_wave::render(it, 7);"
+      - addressable_lambda:
+          name: Party
+          update_interval: 16ms
+          lambda: "village_party::render(it, 7, id(mill_disco_bpm).state);"
 
   - platform: partition
     id: mill_stone_window
@@ -107,6 +114,10 @@ light:
           name: Wave
           update_interval: 16ms
           lambda: "village_wave::render(it, 8);"
+      - addressable_lambda:
+          name: Party
+          update_interval: 16ms
+          lambda: "village_party::render(it, 8, id(mill_disco_bpm).state);"
 
   - platform: partition
     id: mill_bin_window
@@ -135,6 +146,10 @@ light:
           name: Wave
           update_interval: 16ms
           lambda: "village_wave::render(it, 9);"
+      - addressable_lambda:
+          name: Party
+          update_interval: 16ms
+          lambda: "village_party::render(it, 9, id(mill_disco_bpm).state);"
 
   - platform: partition
     id: mill_door_lamp
@@ -159,6 +174,10 @@ light:
           name: Wave
           update_interval: 16ms
           lambda: "village_wave::render(it, 6);"
+      - addressable_lambda:
+          name: Party
+          update_interval: 16ms
+          lambda: "village_party::render(it, 6, id(mill_disco_bpm).state);"
 
 script:
   # The lamplight look on the lights in `mask` (bit n is pixel n, so 15 is all
@@ -277,6 +296,29 @@ script:
           id: mill_door_lamp
           brightness: 100%
           effect: Wave
+
+  # The village's Disco on all four lights: the party's colours, switching
+  # each bar with no flashing, run on from the hub's places
+  # (include/village_party.h). Callers stop any pending lamplight or snow
+  # look and end "Disco Mode" first, as for the wave.
+  - id: mill_party_look
+    then:
+      - light.turn_on:
+          id: mill_door_glow
+          brightness: 100%
+          effect: Party
+      - light.turn_on:
+          id: mill_stone_window
+          brightness: 100%
+          effect: Party
+      - light.turn_on:
+          id: mill_bin_window
+          brightness: 100%
+          effect: Party
+      - light.turn_on:
+          id: mill_door_lamp
+          brightness: 100%
+          effect: Party
 
   # The snowy night look on all four lights: fade to an icy blue-white, then
   # start Lamplight's gentle flicker on the three interior lights, like the

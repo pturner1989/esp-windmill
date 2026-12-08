@@ -45,17 +45,22 @@ inline Levels wave(double t) {
   return {a, 1.0f - a};
 }
 
-// The village's Disco pulse: full at the beat, fading to a glow by the next.
-inline float pulse(double phase) {
-  const double p = 1.0 - frac(phase);
-  return static_cast<float>(0.12 + 0.88 * p * p);
+// The level of the group that is out in the Disco chase: a faint glow, so
+// the path never goes dark.
+constexpr float kChaseLow = 0.1f;
+
+// How far group A is lit in the chase, 0 to 1, at `phase` beats: on for the
+// first half of each beat and out for the second, with short soft edges.
+inline float chase(double phase) {
+  const double c = 0.5 + 2.5 * std::cos(2.0 * kPi * frac(phase));
+  return static_cast<float>(c < 0.0 ? 0.0 : (c > 1.0 ? 1.0 : c));
 }
 
-// Disco: group A pulses on the beat, group B on the off-beat, as the hub's
-// places do.
+// Disco: the two groups chase each other, A lit on the beat and B on the
+// off-beat.
 inline Levels disco(double t, float bpm) {
-  const double beats = t * bpm / 60.0;
-  return {pulse(beats), pulse(beats + 0.5)};
+  const float a = chase(t * bpm / 60.0);
+  return {kChaseLow + (1.0f - kChaseLow) * a, kChaseLow + (1.0f - kChaseLow) * (1.0f - a)};
 }
 
 // One group's shimmer: a gentle, uneven waver between 0.4 and 1.

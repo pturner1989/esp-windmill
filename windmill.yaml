@@ -45,6 +45,8 @@ esphome:
     - include/mill_link_esphome.h
     - include/village_wave.h
     - include/village_wave_esphome.h
+    - include/village_party.h
+    - include/village_party_esphome.h
   # Take the USB pins from the USB PHY for the village link's UART.
   on_boot:
     priority: 1000

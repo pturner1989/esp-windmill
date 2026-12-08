@@ -22,8 +22,8 @@
 # lit half the time, so it is about half as bright as on 3.3 V alone.
 #
 # Gives HA "Festoon Lights": dimmable, both groups steady with no effect, and
-# the effects Wave (a slow crossfade between the groups), Disco (A on the
-# beat, B on the off-beat, at Village Disco BPM), Twinkle, Breathe, and
+# the effects Wave (a slow crossfade between the groups), Disco (the groups
+# chase each other, A on the beat and B on the off-beat, at Village Disco BPM), Twinkle, Breathe, and
 # Group A only / Group B only (to see which LEDs are which). Village Mode
 # sets it too (hub.yaml, apply_mode). It starts off after a power cut.
 
@@ -73,7 +73,7 @@ light:
           update_interval: 20ms
           lambda: |-
             festoon::show(id(festoon_a), id(festoon_b), id(festoon_lights),
-                          festoon::disco(festoon::now_s(), id(village_bpm_number).state));
+                          festoon::disco(village_wave::now_s(), id(village_bpm_number).state));
       - lambda:
           name: Twinkle
           update_interval: 30ms

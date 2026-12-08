@@ -24,6 +24,17 @@ int main() {
   check(new_mode(0.9999f, last) == 1 && last == 1, "value rounds to nearest mode");
   check(new_mode(3.0f, last) == kModeWave && last == 3, "change to wave is followed");
   check(new_mode(4.0f, last) == kModeSnowy && last == 4, "change to snowy night is followed");
+
+  check(sail_speed(kModeOff) == 0.0f, "Off has no sail speed");
+  for (int m = kModeEvening; m <= kModeLast; ++m) {
+    const float s = sail_speed(m);
+    check(s >= 1.0f && s <= 9.0f && s * 2.0f == static_cast<float>(static_cast<int>(s * 2.0f)),
+          "every lit mode turns the sails at a Sail Speed step (1 to 9 rpm, in halves)");
+  }
+  check(sail_speed(kModeSnowy) < sail_speed(kModeEvening) && sail_speed(kModeEvening) < sail_speed(kModeWave) &&
+            sail_speed(kModeWave) < sail_speed(kModeDisco),
+        "Snowy Night is slowest, then Evening, Wave, and Disco fastest");
+  check(sail_speed(-1) == 0.0f && sail_speed(9) == 0.0f, "no mode has no sail speed");
   check(new_mode(NAN, last) == -1 && last == 4, "NaN is ignored");
   check(new_mode(5.0f, last) == -1 && last == 4, "mode above the last is ignored");
   check(new_mode(-1.0f, last) == -1 && last == 4, "negative mode is ignored");
