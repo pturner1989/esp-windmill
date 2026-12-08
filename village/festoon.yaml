@@ -1,0 +1,96 @@
+# The festoon string: a two-wire micro LED string (festoon lighting and the
+# path to the windmill) driven straight from two hub pins, no driver board.
+# village/hub.yaml includes this file:
+#
+#   packages:
+#     festoon: !include festoon.yaml
+#
+# The string has two groups of LEDs across its two wires, wired in opposite
+# directions, so current one way lights group A and the other way group B.
+# Its original modes box is not used.
+#
+# Wiring:
+#   GPIO26 -> one string wire
+#   GPIO27 -> the other string wire
+# Nothing else: at 3.3 V the pins themselves limit the current. If the
+# groups' names come out the wrong way round, swap the two wires.
+#
+# Each pin gets PWM at 1 kHz, GPIO27's pulse starting half a period after
+# GPIO26's (LEDC channels 0 and 1 share a timer, so they stay in step). Each
+# duty stays at half or below (include/festoon.h), so the pulses never
+# overlap and each group dims on its own. At full brightness each group is
+# lit half the time, so it is about half as bright as on 3.3 V alone.
+#
+# Gives HA "Festoon Lights": dimmable, both groups steady with no effect, and
+# the effects Wave (a slow crossfade between the groups), Disco (A on the
+# beat, B on the off-beat, at Village Disco BPM), Twinkle, Breathe, and
+# Group A only / Group B only (to see which LEDs are which). Village Mode
+# sets it too (hub.yaml, apply_mode). It starts off after a power cut.
+
+output:
+  - platform: ledc
+    id: festoon_a
+    pin:
+      number: GPIO26
+      drive_strength: 40mA
+    frequency: 1000Hz
+    channel: 0
+  - platform: ledc
+    id: festoon_b
+    pin:
+      number: GPIO27
+      drive_strength: 40mA
+    frequency: 1000Hz
+    channel: 1
+    phase_angle: 180°
+
+  # The light's own output. With no effect it lights both groups at the
+  # light's level; an effect writes the two groups itself.
+  - platform: template
+    id: festoon_level
+    type: float
+    write_action:
+      - lambda: |-
+          if (id(festoon_lights).get_current_effect_index() == 0)
+            festoon::show_steady(id(festoon_a), id(festoon_b), state);
+
+light:
+  - platform: monochromatic
+    id: festoon_lights
+    name: Festoon Lights
+    icon: mdi:string-lights
+    output: festoon_level
+    restore_mode: ALWAYS_OFF
+    default_transition_length: 2s
+    effects:
+      - lambda:
+          name: Wave
+          update_interval: 20ms
+          lambda: |-
+            festoon::show(id(festoon_a), id(festoon_b), id(festoon_lights), festoon::wave(festoon::now_s()));
+      - lambda:
+          name: Disco
+          update_interval: 20ms
+          lambda: |-
+            festoon::show(id(festoon_a), id(festoon_b), id(festoon_lights),
+                          festoon::disco(festoon::now_s(), id(village_bpm_number).state));
+      - lambda:
+          name: Twinkle
+          update_interval: 30ms
+          lambda: |-
+            festoon::show(id(festoon_a), id(festoon_b), id(festoon_lights), festoon::twinkle(festoon::now_s()));
+      - lambda:
+          name: Breathe
+          update_interval: 30ms
+          lambda: |-
+            festoon::show(id(festoon_a), id(festoon_b), id(festoon_lights), festoon::breathe(festoon::now_s()));
+      - lambda:
+          name: Group A only
+          update_interval: 100ms
+          lambda: |-
+            festoon::show(id(festoon_a), id(festoon_b), id(festoon_lights), festoon::Levels{1.0f, 0.0f});
+      - lambda:
+          name: Group B only
+          update_interval: 100ms
+          lambda: |-
+            festoon::show(id(festoon_a), id(festoon_b), id(festoon_lights), festoon::Levels{0.0f, 1.0f});

@@ -243,6 +243,14 @@ Speed" and "Mill Lights", which control the mill over the link and show what the
 back, so one device runs the whole village. The hub shows "Mill Linked" and the mill shows
 "Village Linked" while the other end's packets arrive.
 
+"Festoon Lights" on the hub (`village/festoon.yaml`) is the two-wire micro LED string along the
+festoons and the path to the mill. Its two wires go straight to GPIO26 and GPIO27, with no driver
+board or modes box: the string holds two groups of LEDs wired in opposite directions, and the hub
+lights each group in turn with PWM, so each dims on its own. It follows Village Mode: steady in
+Evening, group A on the beat and group B on the off-beat in Disco, a slow crossfade between the
+groups in Wave, and twinkling in Snowy Night, at Village Brightness. In HA it is dimmable and also
+has Breathe, and Group A only and Group B only to see which LEDs are which.
+
 Wave runs on the wall clock: both devices set it by SNTP, so the wave flows from the hub into the
 mill. Its maths is in `include/village_wave.h`, shared by both.
 

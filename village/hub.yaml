@@ -29,12 +29,16 @@
 #     the mill's sails stop and it takes the same ice.
 # The mill's own controls are here too ("Mill Sails", "Mill Sail Speed",
 # "Mill Lights": mill_link_hub.yaml).
+# "Festoon Lights" (festoon.yaml), the string along the festoons and the path
+# to the mill, follows Village Mode too: steady in Evening, A and B on the
+# beat and off-beat in Disco, a crossfade in Wave, twinkling in Snowy Night.
 #
 # Wiring:
 #   GPIO16 -> 330 ohm -> cottage DIN; each DOUT -> the next pixel's DIN
 #   5 V and GND from the power supply to every pixel; ESP32 GND to the same GND
 #   Mill link (from the breakout on the mill's USB cable):
 #     D+ -> 1 kohm -> GPIO33     D- <- 1 kohm <- GPIO32     GND -> ESP32 GND
+#   Festoon string: its two wires to GPIO26 and GPIO27 (festoon.yaml)
 #
 # To add a place later: raise num_leds, copy a partition block (with the next
 # pixel number and its own Disco offsets), and add it to the apply_mode script.
@@ -56,6 +60,8 @@ esphome:
     - ../include/village_wave.h
     - ../include/village_wave_esphome.h
     - ../include/mill_link.h
+    - ../include/festoon.h
+    - ../include/festoon_esphome.h
 
 esp32:
   board: esp32dev
@@ -160,6 +166,7 @@ script:
             - light.turn_off: bakery
             - light.turn_off: post_office
             - light.turn_off: tree
+            - light.turn_off: festoon_lights
       - if:
           condition:
             lambda: "return level == 1;"
@@ -191,6 +198,10 @@ script:
                 blue: 15%
                 white: 0%
                 effect: Candlelight
+            - light.turn_on:
+                id: festoon_lights
+                brightness: !lambda "return id(village_brightness_number).state / 100.0f * 0.7f;"
+                effect: None
       - if:
           condition:
             lambda: "return level == 2;"
@@ -213,6 +224,10 @@ script:
             - light.turn_on:
                 <<: *disco_on
                 id: tree
+            - light.turn_on:
+                id: festoon_lights
+                brightness: !lambda "return id(village_brightness_number).state / 100.0f;"
+                effect: Disco
       - if:
           condition:
             lambda: "return level == 3;"
@@ -235,6 +250,10 @@ script:
             - light.turn_on:
                 <<: *wave_on
                 id: tree
+            - light.turn_on:
+                id: festoon_lights
+                brightness: !lambda "return id(village_brightness_number).state / 100.0f;"
+                effect: Wave
       - if:
           condition:
             lambda: "return level == 4;"
@@ -266,6 +285,10 @@ script:
                 blue: 100%
                 white: 100%
                 effect: Candlelight
+            - light.turn_on:
+                id: festoon_lights
+                brightness: !lambda "return id(village_brightness_number).state / 100.0f * 0.6f;"
+                effect: Twinkle
 
 # ---------- Place pixels ----------
 # Each place can also be set on its own from Home Assistant. Every place has
@@ -424,3 +447,4 @@ light:
 
 packages:
   mill_link: !include mill_link_hub.yaml
+  festoon: !include festoon.yaml
