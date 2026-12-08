@@ -102,7 +102,7 @@ test_full_pass_with_stubs() {
   dir=$(new_repo with-secrets)
   run_check "$dir" esphome yamllint g++
   expected=""
-  for test in mill_disco_test mill_ramp_test mill_wled_test mill_link_test; do
+  for test in mill_disco_test mill_ramp_test mill_wled_test mill_link_test village_wave_test; do
     expected+="g++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/$test.cpp -o .esphome/host-tests/$test"
     expected+=$'\n'".esphome/host-tests/$test"$'\n'
   done
@@ -702,7 +702,7 @@ test_light_effects() {
     light=$(list_item "$lights" "^    id: $id$")
     effects=$(effect_list "$light")
     # Each line: type|name|update_interval. The interior lights also offer Lamplight.
-    expected=$'addressable_lambda|Disco|16ms\naddressable_lambda|WLED|16ms'
+    expected=$'addressable_lambda|Disco|16ms\naddressable_lambda|WLED|16ms\naddressable_lambda|Wave|16ms'
     [[ $id != mill_door_lamp ]] && expected=$'addressable_flicker|Lamplight|50ms\n'"$expected"
     expect_same "$name offers exactly the effects $(cut -d '|' -f 2 <<< "$expected" | tr '\n' ' ')" \
       "$expected" "$(cut -d '|' -f 1-3 <<< "$effects")"
@@ -718,6 +718,8 @@ test_light_effects() {
       "name: Disco update_interval: 16ms lambda: !lambda \\|- mill_disco::render\\(it, $index\\); "
     expect_setting "$name WLED only renders its own pixel ($index) through the light" "$(flat "$light")" \
       "name: WLED update_interval: 16ms lambda: !lambda \\|- mill_wled::render\\(it, $index\\); "
+    expect_setting "$name Wave renders its own pixel at village place $((index + 6))" "$(flat "$light")" \
+      "name: Wave update_interval: 16ms lambda: !lambda \\|- village_wave::render\\(it, $((index + 6))\\); "
   done
   found=$(plain_flickers "$lights")
   if [[ -z $found ]]; then
@@ -896,13 +898,18 @@ test_controls_scripts() {
   local expected id logs bad
   expected="switch.is_on id=mill_sails_turn"
   for id in $partitions; do expected+=$'\n'"light.is_on id=$id"; done
-  expect_same "toggle checks the sails and all four lights" "$expected" \
-    "$(calls_of script/mill_toggle then/if/condition/or)"
-  expect_setting "toggle turns the mill off when anything is on" \
+  expect_same "toggle first checks whether the mill is linked to the village" \
+    "binary_sensor.is_on id=mill_village_linked" "$(calls_of script/mill_toggle then/if/condition)"
+  expect_setting "linked, toggle asks the hub for the village's next mode" \
     "$(calls_of script/mill_toggle then/if/then | tr '\n' '|')" \
+    '^script\.execute id=mill_link_next_mode\|logger\.log format=[^|;]*next village mode;[^|]*\|$'
+  expect_same "unlinked, toggle checks the sails and all four lights" "$expected" \
+    "$(calls_of script/mill_toggle then/if/else/if/condition/or)"
+  expect_setting "unlinked, toggle turns the mill off when anything is on" \
+    "$(calls_of script/mill_toggle then/if/else/if/then | tr '\n' '|')" \
     '^script\.execute id=mill_off\|logger\.log format=[^|;]*mill off;'
-  expect_setting "toggle turns the mill on when everything is off" \
-    "$(calls_of script/mill_toggle then/if/else | tr '\n' '|')" \
+  expect_setting "unlinked, toggle turns the mill on when everything is off" \
+    "$(calls_of script/mill_toggle then/if/else/if/else | tr '\n' '|')" \
     '^script\.execute id=mill_on\|logger\.log format=[^|;]*mill on;'
   expect_same "long-press reverse acts only while Sails Turning is on" "switch.is_on id=mill_sails_turn" \
     "$(calls_of script/mill_reverse_from_button then/if/condition)"
@@ -914,10 +921,10 @@ test_controls_scripts() {
   # Only the controls package's own logs. The disco package logs under mill.disco.
   logs=$( (action_calls "$repo/packages/mill_controls.yaml" | grep -P '\tlogger\.log\t') || true)
   bad=$(grep -vE ';level=INFO;tag=mill\.controls(;|$)' <<< "$logs" || true)
-  if [[ $(grep -c . <<< "$logs") -eq 4 && -z $bad ]]; then
-    pass "the four controls log calls use level INFO and tag mill.controls"
+  if [[ $(grep -c . <<< "$logs") -eq 5 && -z $bad ]]; then
+    pass "the five controls log calls use level INFO and tag mill.controls"
   else
-    fail "the four controls log calls use level INFO and tag mill.controls" "log calls: $logs"
+    fail "the five controls log calls use level INFO and tag mill.controls" "log calls: $logs"
   fi
   expected=$'script.stop id=mill_on\nscript.stop id=mill_lamplight\nswitch.turn_off id=mill_sails_turn'
   for id in $partitions; do expected+=$'\n'"light.turn_off id=$id;state=false"; done

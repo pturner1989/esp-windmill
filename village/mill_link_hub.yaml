@@ -11,15 +11,27 @@
 #   D+ (mill TX) -> 1 kohm -> GPIO33, hub RX
 #   D- (mill RX) <- 1 kohm <- GPIO32, hub TX
 #   GND          -> hub GND
-# On this village's USB-C breakout D+ is the blue wire and D- the white
-# (blue -> GPIO33, white -> GPIO32). Colours differ between breakouts.
 #   VBUS and GND -> the mill's own 5 V supply
 # The two supplies share only GND. Never join their 5 V.
+# On this village's USB-C breakout D+ is the blue wire and D- the white
+# (blue -> GPIO33, white -> GPIO32). Colours differ between breakouts.
 #
-# Uses from the hub's config: village_mode_select ("Village Mode": Off, On,
-# Disco) and village_bpm_number ("Village Disco BPM"). Both are sent to the
-# mill every 3 s and on each change, so the mill follows the village.
-# Gives HA on the hub "Mill Linked": on while the mill's heartbeat arrives.
+# Uses from the hub's config: village_mode_select ("Village Mode": Off,
+# Evening, Disco, Wave, Snowy Night) and village_bpm_number ("Village Disco
+# BPM"). Both are sent to the mill every 3 s and on each change, so the mill
+# follows the village. The lambdas call mill_link:: functions from
+# include/mill_link.h, which hub.yaml includes.
+#
+# Gives HA on the hub:
+#   "Mill Linked": on while the mill's heartbeat arrives.
+# A short press of the Mill Button while linked arrives as a counted request
+# (mill_link_press, mill_link::new_command) and moves "Village Mode" on to
+# the next mode, after Snowy Night back to Off.
+#   "Mill Sails", "Mill Sail Speed" and "Mill Lights": the mill's sails, sail
+#   speed and lights (the lamplight look, or off). Each change here is sent
+#   to the mill as a command (mill_link::encode), which the mill acts on once.
+#   They show what the mill reports back, so a change made on the mill or in
+#   its own HA controls shows here too, within a few seconds.
 
 uart:
   - id: village_mill_uart
@@ -35,6 +47,9 @@ packet_transport:
     sensors:
       - village_mode
       - village_bpm
+      - village_sails_cmd
+      - village_speed_cmd
+      - village_lights_cmd
     providers:
       - name: village-windmill
 
@@ -43,9 +58,41 @@ globals:
     type: uint32_t
     initial_value: "0"
     restore_value: false
+  # Press counts for the mill controls, and the last command each sent. A
+  # command of 0 (no press yet) tells the mill there is nothing to do.
+  - id: village_sails_seq
+    type: int
+    initial_value: "0"
+    restore_value: false
+  - id: village_speed_seq
+    type: int
+    initial_value: "0"
+    restore_value: false
+  - id: village_lights_seq
+    type: int
+    initial_value: "0"
+    restore_value: false
+  - id: village_sails_sent
+    type: float
+    initial_value: "0"
+    restore_value: false
+  - id: village_speed_sent
+    type: float
+    initial_value: "0"
+    restore_value: false
+  - id: village_lights_sent
+    type: float
+    initial_value: "0"
+    restore_value: false
+  # The last Mill Button request count seen, -1 until the first arrives.
+  - id: village_press_seq
+    type: int
+    initial_value: "-1"
+    restore_value: false
 
 sensor:
-  # What the mill takes: 0 off, 1 on, 2 disco.
+  # What the mill takes: the Village Mode position (0 Off, 1 Evening, 2 Disco,
+  # 3 Wave, 4 Snowy Night).
   - platform: template
     id: village_mode
     internal: true
@@ -60,6 +107,26 @@ sensor:
     update_interval: 1s
     lambda: "return id(village_bpm_number).state;"
 
+  # The mill controls' commands. Each control's action updates its sensor at
+  # once, so the command goes out on the next loop.
+  - platform: template
+    id: village_sails_cmd
+    internal: true
+    update_interval: 1s
+    lambda: "return id(village_sails_sent);"
+
+  - platform: template
+    id: village_speed_cmd
+    internal: true
+    update_interval: 1s
+    lambda: "return id(village_speed_sent);"
+
+  - platform: template
+    id: village_lights_cmd
+    internal: true
+    update_interval: 1s
+    lambda: "return id(village_lights_sent);"
+
   # The mill's heartbeat.
   - platform: packet_transport
     id: village_mill_heartbeat
@@ -72,8 +139,88 @@ sensor:
           id: village_mill_seen
           value: !lambda "return millis();"
 
+  # The Mill Button: the village's next mode, round to Off after the last.
+  - platform: packet_transport
+    id: village_mill_press
+    provider: village-windmill
+    transport_id: village_mill_link
+    remote_id: mill_link_press
+    internal: true
+    on_value:
+      - lambda: |-
+          if (mill_link::new_command(x, id(village_press_seq)) >= 0)
+            id(village_mode_select).make_call().select_next(true).perform();
+
+  # The mill as it reports itself.
+  - platform: packet_transport
+    id: village_mill_sails_now
+    provider: village-windmill
+    transport_id: village_mill_link
+    remote_id: mill_link_sails_now
+    internal: true
+
+  - platform: packet_transport
+    id: village_mill_speed_now
+    provider: village-windmill
+    transport_id: village_mill_link
+    remote_id: mill_link_speed_now
+    internal: true
+    on_value:
+      - if:
+          condition:
+            lambda: "return !std::isnan(x) && x != id(village_mill_speed).state;"
+          then:
+            - lambda: "id(village_mill_speed).publish_state(x);"
+
+  - platform: packet_transport
+    id: village_mill_lights_now
+    provider: village-windmill
+    transport_id: village_mill_link
+    remote_id: mill_link_lights_now
+    internal: true
+
 binary_sensor:
   - platform: template
     name: Mill Linked
     device_class: connectivity
     lambda: "return id(village_mill_seen) != 0 && millis() - id(village_mill_seen) < 12000;"
+
+switch:
+  - platform: template
+    id: village_mill_sails
+    name: Mill Sails
+    icon: mdi:fan
+    lambda: "return id(village_mill_sails_now).state > 0.5f;"
+    turn_on_action:
+      - lambda: "id(village_sails_sent) = mill_link::encode(id(village_sails_seq), 1);"
+      - component.update: village_sails_cmd
+    turn_off_action:
+      - lambda: "id(village_sails_sent) = mill_link::encode(id(village_sails_seq), 0);"
+      - component.update: village_sails_cmd
+
+  - platform: template
+    id: village_mill_lights
+    name: Mill Lights
+    icon: mdi:lightbulb-group
+    lambda: "return id(village_mill_lights_now).state > 0.5f;"
+    turn_on_action:
+      - lambda: "id(village_lights_sent) = mill_link::encode(id(village_lights_seq), 1);"
+      - component.update: village_lights_cmd
+    turn_off_action:
+      - lambda: "id(village_lights_sent) = mill_link::encode(id(village_lights_seq), 0);"
+      - component.update: village_lights_cmd
+
+number:
+  # Sent in half rpm, as the mill's Sail Speed steps.
+  - platform: template
+    id: village_mill_speed
+    name: Mill Sail Speed
+    icon: mdi:speedometer
+    unit_of_measurement: rpm
+    min_value: 1
+    max_value: 9
+    step: 0.5
+    optimistic: false
+    set_action:
+      - lambda: "id(village_speed_sent) = mill_link::encode(id(village_speed_seq), (int) lroundf(x * 2));"
+      - component.update: village_speed_cmd

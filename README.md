@@ -175,7 +175,9 @@ The Mill Button works in disco, also with no WiFi or HA. A short press (50 ms to
 mill off as it does outside disco: the sails spin down, all four lights fade off, and "Disco Mode" turns
 off. A long press (hold 1 s to 5 s, then release) leaves disco: all four lights show the lamplight look
 within 4 s, and the sails keep their speed and direction, with no reversal. Other presses do nothing.
-The button never starts disco. Outside disco, the button acts as before.
+The button never starts disco on its own. Outside disco, the button acts as before. While the mill
+is linked to the Christmas village, a short press moves the village on to its next mode instead
+(see [Christmas village](#christmas-village)).
 
 Set the tempo with "Disco BPM" (60 to 180 in steps of 0.1) and the flashes per beat with "Disco Rate":
 ½× flashes each pixel every second beat, 1× every beat and 2× every beat and half beat. A change takes
@@ -212,8 +214,8 @@ lights take the lamplight look. The Mill Button turns the mill off as usual.
 ## Christmas village
 
 The mill sits in a Christmas village whose hub, an ESP32 devkit under the board (`village-hub`,
-"Christmas Village" in HA), lights six places from a chain of pixels: the cottage, pub, bakery,
-post office, tree and pond. The hub's config lives in `village/`:
+"Christmas Village" in HA), lights five places from a chain of six pixels: the cottage, pub, bakery,
+post office and tree (two uplighters from the window side, one light). The hub's config lives in `village/`:
 `village/hub.yaml` holds the node config with no secrets, `village/mill_link_hub.yaml` the hub's end
 of the link, and `village/local.yaml` adds `village/secrets.yaml` (copy
 `village/secrets.example.yaml`) for a build from this repo. `village/village_sign.yaml` is the
@@ -222,10 +224,27 @@ of the link, and `village/local.yaml` adds `village/secrets.yaml` (copy
 The hub and the mill talk over a wire: the mill's USB D+ and D- pins (GPIO19 and GPIO18) carry a
 38400 baud UART to the hub's GPIO33 and GPIO32, through the breakout on the mill's USB cable
 (`packages/mill_link.yaml`, wiring in `village/mill_link_hub.yaml`). "Village Mode" on the hub
-(Off, On, Disco) and "Village Disco BPM" go to the mill every 3 s. The mill follows each change of
-mode: Off turns the mill off, On starts the sails with the lamplight look, Disco starts the sails
-with the disco chase. Between changes the Mill Button and HA work as usual. The hub shows
-"Mill Linked" and the mill shows "Village Linked" while the other end's packets arrive.
+and "Village Disco BPM" go to the mill every 3 s and on each change, and "Village Brightness"
+scales every place on the hub. The mill follows each change of mode:
+
+| Village Mode | The village | The mill |
+| --- | --- | --- |
+| Off | Dark | Off |
+| Evening | Warm lamplight in the buildings, a green twinkling tree | Sails turn, lamplight |
+| Disco | Each place pulses on the beat (alternate places on the off-beat), a new colour each beat | Sails turn, the disco chase |
+| Wave | A slow wave of colour flows from the cottage to the tree | Sails turn, the wave runs on up its four lights |
+| Snowy Night | Icy blue-white twinkle, a sparkling white tree | Sails stop, the same icy look |
+
+While the mill is linked, a short press of the Mill Button moves the whole village on to its
+next mode (Off, Evening, Disco, Wave, Snowy Night, then Off again); unlinked, it turns the mill on
+and off as before. A long press still reverses the sails or leaves disco. Between mode changes the
+mill's own controls in HA work as usual. The hub also has "Mill Sails", "Mill Sail
+Speed" and "Mill Lights", which control the mill over the link and show what the mill reports
+back, so one device runs the whole village. The hub shows "Mill Linked" and the mill shows
+"Village Linked" while the other end's packets arrive.
+
+Wave runs on the wall clock: both devices set it by SNTP, so the wave flows from the hub into the
+mill. Its maths is in `include/village_wave.h`, shared by both.
 
 The link takes the C3's USB pins, so the mill no longer talks USB once it boots: update it over
 the air. To flash it over USB, hold BOOT while you plug it in.

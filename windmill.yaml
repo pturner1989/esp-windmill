@@ -31,8 +31,9 @@ esphome:
     version: "1.0"
   # The disco maths and its glue, used by the "Disco" light effects, the sails
   # maths, used by the sails tick, and the WLED maths and its glue, used by
-  # the WLED listeners and the "WLED" light effects, and the village link's
-  # glue. A package cannot hold this node-level key.
+  # the WLED listeners and the "WLED" light effects, the village link's
+  # maths and glue, and the village's wave, used by the "Wave" light effects.
+  # A package cannot hold this node-level key.
   includes:
     - include/mill_disco.h
     - include/mill_disco_esphome.h
@@ -42,6 +43,8 @@ esphome:
     - include/mill_wled_esphome.h
     - include/mill_link.h
     - include/mill_link_esphome.h
+    - include/village_wave.h
+    - include/village_wave_esphome.h
   # Take the USB pins from the USB PHY for the village link's UART.
   on_boot:
     priority: 1000

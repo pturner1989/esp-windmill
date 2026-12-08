@@ -11,17 +11,24 @@
 #   pixel 1  pub
 #   pixel 2  bakery
 #   pixel 3  post office
-#   pixel 4  tree
-#   pixel 5  pond
+#   pixels 4 and 5  tree (two uplighters from different angles on the
+#                    window side, one light)
 # and keeps the windmill in step over the wired link (mill_link_hub.yaml in
 # this folder; the mill's end is packages/mill_link.yaml).
 #
 # "Village Brightness" scales every place in every mode (40% to start).
-# "Village Mode" (Off / On / Disco) runs both: the village here, and the
-# mill, which follows it over the link. Everything starts Off after a power cut.
-# On: the four buildings glow with warm lamplight, the tree twinkles green
-# and the pond shimmers pale blue. Disco: every place pulses on the beat with
-# a new colour each beat, alternate places on the off-beat.
+# "Village Mode" runs both: the village here, and the mill, which follows it
+# over the link. Everything starts Off after a power cut.
+#   Evening: the four buildings glow with warm lamplight and the tree
+#     twinkles green; the mill turns, lamplit.
+#   Disco: every place pulses on the beat with a new colour each beat,
+#     alternate places on the off-beat; the mill turns and joins the disco.
+#   Wave: a slow wave of colour flows from the cottage through to the tree,
+#     then on up the mill's four lights; the mill turns.
+#   Snowy Night: icy blue-white, gently twinkling, the tree sparkling white;
+#     the mill's sails stop and it takes the same ice.
+# The mill's own controls are here too ("Mill Sails", "Mill Sail Speed",
+# "Mill Lights": mill_link_hub.yaml).
 #
 # Wiring:
 #   GPIO16 -> 330 ohm -> cottage DIN; each DOUT -> the next pixel's DIN
@@ -42,7 +49,13 @@ esphome:
   # The ESPHome dashboard needs this to adopt the node.
   project:
     name: pturner1989.village-hub
-    version: "1.1"
+    version: "1.2"
+  # The village's wave (shared with the mill) and the link's commands. Paths
+  # are from this file, also when the dashboard pulls it from GitHub.
+  includes:
+    - ../include/village_wave.h
+    - ../include/village_wave_esphome.h
+    - ../include/mill_link.h
 
 esp32:
   board: esp32dev
@@ -64,6 +77,12 @@ wifi:
 
 captive_portal:
 
+# The wall clock, for "Wave": the mill reads the same SNTP time, so the wave
+# flows on from the tree into the mill.
+time:
+  - platform: sntp
+    id: village_clock
+
 # Lets the ESPHome dashboard in HA adopt the node and build it from this file
 # on GitHub.
 dashboard_import:
@@ -74,10 +93,13 @@ select:
   - platform: template
     id: village_mode_select
     name: Village Mode
+    # The order is the mode number the mill follows (include/mill_link.h).
     options:
       - "Off"
-      - "On"
+      - "Evening"
       - "Disco"
+      - "Wave"
+      - "Snowy Night"
     initial_option: "Off"
     optimistic: true
     restore_value: false
@@ -122,7 +144,8 @@ number:
           level: !lambda "return (int) id(village_mode_select).active_index().value_or(0);"
 
 script:
-  # level is the Village Mode position: 0 Off, 1 On, 2 Disco.
+  # level is the Village Mode position: 0 Off, 1 Evening, 2 Disco, 3 Wave,
+  # 4 Snowy Night.
   - id: apply_mode
     mode: restart
     parameters:
@@ -137,7 +160,6 @@ script:
             - light.turn_off: bakery
             - light.turn_off: post_office
             - light.turn_off: tree
-            - light.turn_off: pond
       - if:
           condition:
             lambda: "return level == 1;"
@@ -169,15 +191,6 @@ script:
                 blue: 15%
                 white: 0%
                 effect: Candlelight
-            - light.turn_on:
-                id: pond
-                brightness: !lambda "return id(village_brightness_number).state / 100.0f * 0.45f;"
-                color_brightness: 60%
-                red: 40%
-                green: 75%
-                blue: 100%
-                white: 40%
-                effect: Lamplight
       - if:
           condition:
             lambda: "return level == 2;"
@@ -200,15 +213,68 @@ script:
             - light.turn_on:
                 <<: *disco_on
                 id: tree
+      - if:
+          condition:
+            lambda: "return level == 3;"
+          then:
+            - light.turn_on: &wave_on
+                id: cottage
+                brightness: !lambda "return id(village_brightness_number).state / 100.0f;"
+                color_brightness: 100%
+                white: 0%
+                effect: Wave
             - light.turn_on:
-                <<: *disco_on
-                id: pond
+                <<: *wave_on
+                id: pub
+            - light.turn_on:
+                <<: *wave_on
+                id: bakery
+            - light.turn_on:
+                <<: *wave_on
+                id: post_office
+            - light.turn_on:
+                <<: *wave_on
+                id: tree
+      - if:
+          condition:
+            lambda: "return level == 4;"
+          then:
+            - light.turn_on: &snow_on
+                id: cottage
+                brightness: !lambda "return id(village_brightness_number).state / 100.0f * 0.6f;"
+                color_brightness: 60%
+                red: 55%
+                green: 75%
+                blue: 100%
+                white: 60%
+                effect: Candlelight
+            - light.turn_on:
+                <<: *snow_on
+                id: pub
+            - light.turn_on:
+                <<: *snow_on
+                id: bakery
+            - light.turn_on:
+                <<: *snow_on
+                id: post_office
+            - light.turn_on:
+                id: tree
+                brightness: !lambda "return id(village_brightness_number).state / 100.0f * 0.5f;"
+                color_brightness: 50%
+                red: 70%
+                green: 85%
+                blue: 100%
+                white: 100%
+                effect: Candlelight
 
 # ---------- Place pixels ----------
 # Each place can also be set on its own from Home Assistant. Every place has
 # the same Lamplight and Candlelight effects, and its own Disco: a pulse on
 # every beat (or off-beat) and a new colour each beat, with a hue offset so
-# neighbours differ.
+# neighbours differ. Every place also has Wave, which calls
+# village_wave::render (include/village_wave_esphome.h) with its place in the
+# wave: its first pixel number, so the tree's two pixels are places 4 and 5.
+# The mill's lights are places 6 to 9.
 light:
   # All six pixels. Hidden from Home Assistant; use the places below.
   - platform: esp32_rmt_led_strip
@@ -229,15 +295,18 @@ light:
         from: 0
         to: 0
     effects:
+      # Both effects are gentle: Lamplight a slow, faint waver, Candlelight a
+      # faint twinkle. Each pixel draws its own random values.
       - &lamplight
-        flicker:
+        addressable_flicker:
           name: Lamplight
-          alpha: 94%
-          intensity: 12%
+          update_interval: 120ms
+          intensity: 3%
       - &candlelight
         addressable_flicker:
           name: Candlelight
-          intensity: 25%
+          update_interval: 60ms
+          intensity: 7%
       - addressable_lambda:
           name: Disco
           update_interval: 20ms
@@ -246,6 +315,10 @@ light:
             const float ph = b - floorf(b), v = 0.12f + 0.88f * (1.0f - ph) * (1.0f - ph);
             it[0] = ESPHSVColor((uint8_t) ((uint32_t) b * 47), 240, (uint8_t) (v * 255));
             it[0].set_white(0);
+      - addressable_lambda:
+          name: Wave
+          update_interval: 20ms
+          lambda: "village_wave::render(it, 0);"
 
   - platform: partition
     id: pub
@@ -267,6 +340,10 @@ light:
             const float ph = b - floorf(b), v = 0.12f + 0.88f * (1.0f - ph) * (1.0f - ph);
             it[0] = ESPHSVColor((uint8_t) ((uint32_t) b * 47 + 128), 240, (uint8_t) (v * 255));
             it[0].set_white(0);
+      - addressable_lambda:
+          name: Wave
+          update_interval: 20ms
+          lambda: "village_wave::render(it, 1);"
 
   - platform: partition
     id: bakery
@@ -288,6 +365,10 @@ light:
             const float ph = b - floorf(b), v = 0.12f + 0.88f * (1.0f - ph) * (1.0f - ph);
             it[0] = ESPHSVColor((uint8_t) ((uint32_t) b * 47 + 43), 240, (uint8_t) (v * 255));
             it[0].set_white(0);
+      - addressable_lambda:
+          name: Wave
+          update_interval: 20ms
+          lambda: "village_wave::render(it, 2);"
 
   - platform: partition
     id: post_office
@@ -309,6 +390,10 @@ light:
             const float ph = b - floorf(b), v = 0.12f + 0.88f * (1.0f - ph) * (1.0f - ph);
             it[0] = ESPHSVColor((uint8_t) ((uint32_t) b * 47 + 171), 240, (uint8_t) (v * 255));
             it[0].set_white(0);
+      - addressable_lambda:
+          name: Wave
+          update_interval: 20ms
+          lambda: "village_wave::render(it, 3);"
 
   - platform: partition
     id: tree
@@ -318,7 +403,7 @@ light:
     segments:
       - id: village_pixels
         from: 4
-        to: 4
+        to: 5
     effects:
       - *lamplight
       - *candlelight
@@ -328,29 +413,14 @@ light:
           lambda: |-
             const float b = millis() / 1000.0f * id(village_bpm_number).state / 60.0f;
             const float ph = b - floorf(b), v = 0.12f + 0.88f * (1.0f - ph) * (1.0f - ph);
-            it[0] = ESPHSVColor((uint8_t) ((uint32_t) b * 47 + 86), 240, (uint8_t) (v * 255));
-            it[0].set_white(0);
-
-  - platform: partition
-    id: pond
-    name: Pond
-    restore_mode: ALWAYS_OFF
-    default_transition_length: 2s
-    segments:
-      - id: village_pixels
-        from: 5
-        to: 5
-    effects:
-      - *lamplight
-      - *candlelight
+            for (int i = 0; i < it.size(); i++) {
+              it[i] = ESPHSVColor((uint8_t) ((uint32_t) b * 47 + 86), 240, (uint8_t) (v * 255));
+              it[i].set_white(0);
+            }
       - addressable_lambda:
-          name: Disco
+          name: Wave
           update_interval: 20ms
-          lambda: |-
-            const float b = millis() / 1000.0f * id(village_bpm_number).state / 60.0f + 0.5f;
-            const float ph = b - floorf(b), v = 0.12f + 0.88f * (1.0f - ph) * (1.0f - ph);
-            it[0] = ESPHSVColor((uint8_t) ((uint32_t) b * 47 + 214), 240, (uint8_t) (v * 255));
-            it[0].set_white(0);
+          lambda: "village_wave::render(it, 4);"
 
 packages:
   mill_link: !include mill_link_hub.yaml
