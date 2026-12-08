@@ -260,6 +260,13 @@ UK time. After a power cut the hub starts Off, then lights up once its clock is 
 schedule's window is open. The rules are in `include/village_schedule.h`, the entities in
 `village/schedule.yaml`.
 
+`village/ha/christmas-village-card.js` is a festive dashboard card for all of this: falling snow,
+a festoon garland that follows the real string, a glowing lantern per place (tap to switch it), the
+modes, brightness, and tabs for the mill, the festoon, cycling and the schedule. Copy it to HA's
+`/config/www/`, add `/local/christmas-village-card.js?v=1.0.0` as a dashboard resource (JavaScript
+module), and use `type: custom:christmas-village-card` (optional `prefix:`, default
+`christmas_village`, and `title:`). Bump the `?v=` after each change, or browsers keep the old copy.
+
 Wave runs on the wall clock: both devices set it by SNTP, so the wave flows from the hub into the
 mill. Its maths is in `include/village_wave.h`, shared by both.
 
