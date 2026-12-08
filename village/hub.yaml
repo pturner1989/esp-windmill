@@ -4,29 +4,33 @@
 
 # Christmas village hub: the ESP32 devkit under the board.
 #
-# It lights six places, each from one SK6812 RGBW pixel set into the
-# landscape base and shining up into the model. The pixels are chained in
-# this order:
+# It lights five places from six SK6812 RGBW pixels set into the landscape
+# base and shining up into the model. The pixels are chained in this order:
 #   pixel 0  cottage      (data enters here)
 #   pixel 1  pub
-#   pixel 2  bakery
-#   pixel 3  post office
+#   pixel 2  snowman
+#   pixel 3  firepit
 #   pixels 4 and 5  tree (two uplighters from different angles on the
 #                    window side, one light)
 # and keeps the windmill in step over the wired link (mill_link_hub.yaml in
 # this folder; the mill's end is packages/mill_link.yaml).
 #
-# "Village Brightness" scales every place in every mode (40% to start).
+# "Village Brightness" scales every place in every mode (100% to start);
+# every mode runs the places at full Village Brightness.
 # "Village Mode" runs both: the village here, and the mill, which follows it
-# over the link. Everything starts Off after a power cut.
-#   Evening: the four buildings glow with warm lamplight and the tree
-#     twinkles green; the mill turns, lamplit.
+# over the link. Everything starts Off after a power cut (unless the daily
+# schedule's window is open: schedule.yaml).
+#   Evening: the cottage and pub glow with warm lamplight, the snowman shines
+#     snowy white, the firepit flickers like flames and the tree twinkles
+#     green; the mill turns, lamplit.
 #   Disco: every place pulses on the beat with a new colour each beat,
 #     alternate places on the off-beat; the mill turns and joins the disco.
 #   Wave: a slow wave of colour flows from the cottage through to the tree,
 #     then on up the mill's four lights; the mill turns.
-#   Snowy Night: icy blue-white, gently twinkling, the tree sparkling white;
-#     the mill's sails stop and it takes the same ice.
+#   Snowy Night: icy blue-white, gently twinkling, the snowman and tree
+#     sparkling white, the firepit still burning; the mill's sails stop and
+#     it takes the same ice.
+# "Cycle Modes" and the daily schedule are in schedule.yaml.
 # The mill's own controls are here too ("Mill Sails", "Mill Sail Speed",
 # "Mill Lights": mill_link_hub.yaml).
 # "Festoon Lights" (festoon.yaml), the string along the festoons and the path
@@ -62,6 +66,7 @@ esphome:
     - ../include/mill_link.h
     - ../include/festoon.h
     - ../include/festoon_esphome.h
+    - ../include/village_schedule.h
 
 esp32:
   board: esp32dev
@@ -88,6 +93,8 @@ captive_portal:
 time:
   - platform: sntp
     id: village_clock
+    # For the daily schedule. The wave reads UTC, so this does not move it.
+    timezone: Europe/London
 
 # Lets the ESPHome dashboard in HA adopt the node and build it from this file
 # on GitHub.
@@ -140,7 +147,7 @@ number:
     min_value: 5
     max_value: 100
     step: 5
-    initial_value: 40
+    initial_value: 100
     optimistic: true
     restore_value: true
     setup_priority: 700
@@ -151,7 +158,7 @@ number:
 
 script:
   # level is the Village Mode position: 0 Off, 1 Evening, 2 Disco, 3 Wave,
-  # 4 Snowy Night.
+  # 4 Snowy Night. Every place runs at full Village Brightness.
   - id: apply_mode
     mode: restart
     parameters:
@@ -163,8 +170,8 @@ script:
           then:
             - light.turn_off: cottage
             - light.turn_off: pub
-            - light.turn_off: bakery
-            - light.turn_off: post_office
+            - light.turn_off: snowman
+            - light.turn_off: firepit
             - light.turn_off: tree
             - light.turn_off: festoon_lights
       - if:
@@ -173,8 +180,8 @@ script:
           then:
             - light.turn_on: &lamplight_on
                 id: cottage
-                brightness: !lambda "return id(village_brightness_number).state / 100.0f * 0.7f;"
-                color_brightness: 35%
+                brightness: !lambda "return id(village_brightness_number).state / 100.0f;"
+                color_brightness: 70%
                 red: 100%
                 green: 45%
                 blue: 0%
@@ -184,14 +191,26 @@ script:
                 <<: *lamplight_on
                 id: pub
             - light.turn_on:
-                <<: *lamplight_on
-                id: bakery
-            - light.turn_on:
-                <<: *lamplight_on
-                id: post_office
+                id: snowman
+                brightness: !lambda "return id(village_brightness_number).state / 100.0f;"
+                color_brightness: 60%
+                red: 60%
+                green: 80%
+                blue: 100%
+                white: 100%
+                effect: None
+            - light.turn_on: &fire_on
+                id: firepit
+                brightness: !lambda "return id(village_brightness_number).state / 100.0f;"
+                color_brightness: 100%
+                red: 100%
+                green: 40%
+                blue: 0%
+                white: 0%
+                effect: Fire
             - light.turn_on:
                 id: tree
-                brightness: !lambda "return id(village_brightness_number).state / 100.0f * 0.6f;"
+                brightness: !lambda "return id(village_brightness_number).state / 100.0f;"
                 color_brightness: 100%
                 red: 10%
                 green: 100%
@@ -200,7 +219,7 @@ script:
                 effect: Candlelight
             - light.turn_on:
                 id: festoon_lights
-                brightness: !lambda "return id(village_brightness_number).state / 100.0f * 0.7f;"
+                brightness: !lambda "return id(village_brightness_number).state / 100.0f;"
                 effect: None
       - if:
           condition:
@@ -217,10 +236,10 @@ script:
                 id: pub
             - light.turn_on:
                 <<: *disco_on
-                id: bakery
+                id: snowman
             - light.turn_on:
                 <<: *disco_on
-                id: post_office
+                id: firepit
             - light.turn_on:
                 <<: *disco_on
                 id: tree
@@ -243,10 +262,10 @@ script:
                 id: pub
             - light.turn_on:
                 <<: *wave_on
-                id: bakery
+                id: snowman
             - light.turn_on:
                 <<: *wave_on
-                id: post_office
+                id: firepit
             - light.turn_on:
                 <<: *wave_on
                 id: tree
@@ -260,25 +279,31 @@ script:
           then:
             - light.turn_on: &snow_on
                 id: cottage
-                brightness: !lambda "return id(village_brightness_number).state / 100.0f * 0.6f;"
-                color_brightness: 60%
+                brightness: !lambda "return id(village_brightness_number).state / 100.0f;"
+                color_brightness: 80%
                 red: 55%
                 green: 75%
                 blue: 100%
-                white: 60%
+                white: 100%
                 effect: Candlelight
             - light.turn_on:
                 <<: *snow_on
                 id: pub
             - light.turn_on:
-                <<: *snow_on
-                id: bakery
+                id: snowman
+                brightness: !lambda "return id(village_brightness_number).state / 100.0f;"
+                color_brightness: 50%
+                red: 70%
+                green: 85%
+                blue: 100%
+                white: 100%
+                effect: Candlelight
             - light.turn_on:
-                <<: *snow_on
-                id: post_office
+                <<: *fire_on
+                id: firepit
             - light.turn_on:
                 id: tree
-                brightness: !lambda "return id(village_brightness_number).state / 100.0f * 0.5f;"
+                brightness: !lambda "return id(village_brightness_number).state / 100.0f;"
                 color_brightness: 50%
                 red: 70%
                 green: 85%
@@ -287,7 +312,7 @@ script:
                 effect: Candlelight
             - light.turn_on:
                 id: festoon_lights
-                brightness: !lambda "return id(village_brightness_number).state / 100.0f * 0.6f;"
+                brightness: !lambda "return id(village_brightness_number).state / 100.0f;"
                 effect: Twinkle
 
 # ---------- Place pixels ----------
@@ -369,8 +394,8 @@ light:
           lambda: "village_wave::render(it, 1);"
 
   - platform: partition
-    id: bakery
-    name: Bakery
+    id: snowman
+    name: Snowman
     restore_mode: ALWAYS_OFF
     default_transition_length: 2s
     segments:
@@ -394,8 +419,9 @@ light:
           lambda: "village_wave::render(it, 2);"
 
   - platform: partition
-    id: post_office
-    name: Post Office
+    id: firepit
+    name: Firepit
+    icon: mdi:campfire
     restore_mode: ALWAYS_OFF
     default_transition_length: 2s
     segments:
@@ -405,6 +431,17 @@ light:
     effects:
       - *lamplight
       - *candlelight
+      # Flames: a flickering orange that wanders between deep red-orange
+      # and yellow-orange, with the odd flare.
+      - addressable_lambda:
+          name: Fire
+          update_interval: 50ms
+          lambda: |-
+            static float heat = 0.8f;
+            heat += (0.55f + 0.45f * random_float() - heat) * 0.35f;
+            if (random_float() < 0.03f) heat = 1.0f;
+            for (int i = 0; i < it.size(); i++)
+              it[i] = Color(255, (uint8_t) (25 + 95 * heat), 0, 0) * (uint8_t) (heat * 255);
       - addressable_lambda:
           name: Disco
           update_interval: 20ms
@@ -448,3 +485,4 @@ light:
 packages:
   mill_link: !include mill_link_hub.yaml
   festoon: !include festoon.yaml
+  schedule: !include schedule.yaml

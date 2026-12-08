@@ -1,0 +1,182 @@
+# Cycling modes and a daily on/off schedule for the village hub.
+# village/hub.yaml includes this file:
+#
+#   packages:
+#     schedule: !include schedule.yaml
+#
+# Uses from the hub's config: village_mode_select ("Village Mode": Off,
+# Evening, Disco, Wave, Snowy Night) and village_clock (SNTP, in UK time).
+# The rules are in include/village_schedule.h, which hub.yaml includes.
+#
+# Gives HA:
+#   "Cycle Modes": while it is on and the village is lit, Village Mode moves
+#     on to the next mode every "Cycle Minutes": Evening, Disco, Wave, Snowy
+#     Night, then Evening again. "Cycle Disco" off leaves Disco out. Any
+#     change of mode, by hand, the Mill Button or the schedule, starts the
+#     wait again. Off stays off: cycling waits until the village is lit.
+#   "Daily Schedule": while it is on, the village lights at "Schedule On" in
+#     "Schedule Mode" (Evening, Disco, Wave, Snowy Night, or Cycle, which
+#     starts at Evening and turns Cycle Modes on) and goes Off at "Schedule
+#     Off". A window may run past midnight (on 17:00, off 01:00). A mode
+#     chosen by hand in between stays until the off time.
+# After a power cut the hub starts Off as before, then once its clock is set
+# it lights in the schedule's mode if the schedule is on and it is inside the
+# window. Every setting here survives a power cut.
+
+globals:
+  # The mode the cycle last saw and when it changed, for the cycle's wait.
+  - id: village_cycle_mode
+    type: int
+    initial_value: "-1"
+    restore_value: false
+  - id: village_cycle_since
+    type: uint32_t
+    initial_value: "0"
+    restore_value: false
+  # Set once the schedule has checked its window after a power cut.
+  - id: village_schedule_checked
+    type: bool
+    initial_value: "false"
+    restore_value: false
+
+switch:
+  - platform: template
+    id: village_cycle_switch
+    name: Cycle Modes
+    icon: mdi:autorenew
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+
+  - platform: template
+    id: village_cycle_disco
+    name: Cycle Disco
+    icon: mdi:music-note
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+
+  - platform: template
+    id: village_schedule_switch
+    name: Daily Schedule
+    icon: mdi:calendar-clock
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+
+number:
+  - platform: template
+    id: village_cycle_minutes
+    name: Cycle Minutes
+    icon: mdi:timer-outline
+    unit_of_measurement: min
+    min_value: 1
+    max_value: 60
+    step: 1
+    initial_value: 5
+    optimistic: true
+    restore_value: true
+
+select:
+  - platform: template
+    id: village_schedule_mode
+    name: Schedule Mode
+    icon: mdi:palette
+    # Positions 0 to 3 are Village Mode's Evening to Snowy Night, one on.
+    options:
+      - "Evening"
+      - "Disco"
+      - "Wave"
+      - "Snowy Night"
+      - "Cycle"
+    initial_option: "Evening"
+    optimistic: true
+    restore_value: true
+
+datetime:
+  - platform: template
+    id: village_schedule_on
+    type: time
+    name: Schedule On
+    optimistic: true
+    restore_value: true
+    initial_value: "16:00:00"
+    time_id: village_clock
+    on_time:
+      - if:
+          condition:
+            switch.is_on: village_schedule_switch
+          then:
+            - script.execute: village_schedule_start
+
+  - platform: template
+    id: village_schedule_off
+    type: time
+    name: Schedule Off
+    optimistic: true
+    restore_value: true
+    initial_value: "22:30:00"
+    time_id: village_clock
+    on_time:
+      - if:
+          condition:
+            switch.is_on: village_schedule_switch
+          then:
+            - select.set:
+                id: village_mode_select
+                option: "Off"
+
+script:
+  # Lights the village in the schedule's mode.
+  - id: village_schedule_start
+    then:
+      - lambda: |-
+          const int choice = id(village_schedule_mode).active_index().value_or(0);
+          const bool cycle = choice >= 4;
+          if (cycle)
+            id(village_cycle_switch).turn_on();
+          else
+            id(village_cycle_switch).turn_off();
+          const int mode = cycle ? village_schedule::kEvening : choice + village_schedule::kEvening;
+          id(village_mode_select).make_call().set_index(mode).perform();
+
+time:
+  - id: !extend village_clock
+    on_time_sync:
+      # Once after a power cut: light up if the schedule's window is open.
+      - if:
+          condition:
+            lambda: |-
+              if (id(village_schedule_checked)) return false;
+              id(village_schedule_checked) = true;
+              const auto now = id(village_clock).now();
+              if (!now.is_valid() || !id(village_schedule_switch).state) return false;
+              if (id(village_mode_select).active_index().value_or(0) != village_schedule::kOff) return false;
+              const auto &on = *id(village_schedule_on);
+              const auto &off = *id(village_schedule_off);
+              return village_schedule::in_window(village_schedule::minutes(now.hour, now.minute),
+                                                 village_schedule::minutes(on.hour, on.minute),
+                                                 village_schedule::minutes(off.hour, off.minute));
+          then:
+            - script.execute: village_schedule_start
+
+interval:
+  # Moves the village on to the next mode once Cycle Minutes have passed
+  # since the last change of mode.
+  - interval: 1s
+    then:
+      - lambda: |-
+          const int mode = id(village_mode_select).active_index().value_or(0);
+          const uint32_t now = millis();
+          if (mode != id(village_cycle_mode)) {
+            id(village_cycle_mode) = mode;
+            id(village_cycle_since) = now;
+            return;
+          }
+          if (!id(village_cycle_switch).state || mode == village_schedule::kOff) {
+            id(village_cycle_since) = now;
+            return;
+          }
+          const uint32_t wait = (uint32_t) id(village_cycle_minutes).state * 60000u;
+          if (now - id(village_cycle_since) < wait) return;
+          const int next = village_schedule::next_cycle_mode(mode, id(village_cycle_disco).state);
+          id(village_cycle_since) = now;
+          if (next != mode)
+            id(village_mode_select).make_call().set_index(next).perform();

@@ -3,7 +3,7 @@
 // tests/village_wave_test.cpp can run it on the host.
 //
 // A wave of colour travels through ten places: the hub's six pixels (cottage
-// 0, pub 1, bakery 2, post office 3, and the tree's two uplighters 4 and 5),
+// 0, pub 1, snowman 2, firepit 3, and the tree's two uplighters 4 and 5),
 // then the mill's four pixels (6 to 9). Each place goes once round the colour
 // wheel every kPeriodS seconds, and each place shows the colour the place
 // before it showed kPeriodS / kPlaces seconds earlier, so the whole wheel is
