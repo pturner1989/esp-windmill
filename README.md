@@ -214,8 +214,8 @@ lights take the lamplight look. The Mill Button turns the mill off as usual.
 ## Christmas village
 
 The mill sits in a Christmas village whose hub, an ESP32 devkit under the board (`village-hub`,
-"Christmas Village" in HA), lights five places from a chain of six pixels: the cottage, pub, bakery,
-post office and tree (two uplighters from the window side, one light). The hub's config lives in `village/`:
+"Christmas Village" in HA), lights five places from a chain of six pixels: the cottage, pub, snowman,
+firepit and tree (two uplighters from the window side, one light). The hub's config lives in `village/`:
 `village/hub.yaml` holds the node config with no secrets, `village/mill_link_hub.yaml` the hub's end
 of the link, and `village/local.yaml` adds `village/secrets.yaml` (copy
 `village/secrets.example.yaml`) for a build from this repo. `village/village_sign.yaml` is the
@@ -225,15 +225,15 @@ The hub and the mill talk over a wire: the mill's USB D+ and D- pins (GPIO19 and
 38400 baud UART to the hub's GPIO33 and GPIO32, through the breakout on the mill's USB cable
 (`packages/mill_link.yaml`, wiring in `village/mill_link_hub.yaml`). "Village Mode" on the hub
 and "Village Disco BPM" go to the mill every 3 s and on each change, and "Village Brightness"
-scales every place on the hub. The mill follows each change of mode:
+scales every place on the hub (every mode runs the places at full Village Brightness). The mill follows each change of mode:
 
 | Village Mode | The village | The mill |
 | --- | --- | --- |
 | Off | Dark | Off |
-| Evening | Warm lamplight in the buildings, a green twinkling tree | Sails turn, lamplight |
+| Evening | Warm lamplight in the cottage and pub, a snowy white snowman, a flickering firepit, a green twinkling tree | Sails turn, lamplight |
 | Disco | Each place pulses on the beat (alternate places on the off-beat), a new colour each beat | Sails turn, the disco chase |
 | Wave | A slow wave of colour flows from the cottage to the tree | Sails turn, the wave runs on up its four lights |
-| Snowy Night | Icy blue-white twinkle, a sparkling white tree | Sails stop, the same icy look |
+| Snowy Night | Icy blue-white twinkle, a sparkling white snowman and tree, the firepit still burning | Sails stop, the same icy look |
 
 While the mill is linked, a short press of the Mill Button moves the whole village on to its
 next mode (Off, Evening, Disco, Wave, Snowy Night, then Off again); unlinked, it turns the mill on
@@ -250,6 +250,15 @@ lights each group in turn with PWM, so each dims on its own. It follows Village 
 Evening, group A on the beat and group B on the off-beat in Disco, a slow crossfade between the
 groups in Wave, and twinkling in Snowy Night, at Village Brightness. In HA it is dimmable and also
 has Breathe, and Group A only and Group B only to see which LEDs are which.
+
+"Cycle Modes" moves the village on to its next mode every "Cycle Minutes" (5 to start) while it is
+lit: Evening, Disco, Wave, Snowy Night, then Evening again ("Cycle Disco" off leaves Disco out).
+Any change of mode starts the wait again, and Off stays off. "Daily Schedule" lights the village at
+"Schedule On" in "Schedule Mode" (one of the four modes, or Cycle, which starts at Evening and turns
+Cycle Modes on) and turns it Off at "Schedule Off"; the window may run past midnight. The times are
+UK time. After a power cut the hub starts Off, then lights up once its clock is set if the
+schedule's window is open. The rules are in `include/village_schedule.h`, the entities in
+`village/schedule.yaml`.
 
 Wave runs on the wall clock: both devices set it by SNTP, so the wave flows from the hub into the
 mill. Its maths is in `include/village_wave.h`, shared by both.
